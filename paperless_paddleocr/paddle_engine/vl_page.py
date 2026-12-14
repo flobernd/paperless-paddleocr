@@ -278,7 +278,12 @@ def _estimated_lines(box: BBox, lines: list[str], *, table: bool) -> list[Line]:
         # not carry into the next.
         ly0 = y0 + (i * height) // len(rows)
         ly1 = y0 + ((i + 1) * height) // len(rows)
-        line_box = (x0, ly0, x0 + round((x1 - x0) * share), ly1)
+        lx1 = x0 + round((x1 - x0) * share)
+        # The renderer of ocrmypdf drops a line that is higher than wide where its text needs
+        # more than ten times its width at its height, as an unspaced text that _wrap keeps on
+        # one line in a tall box does. A square line can come out a rounding error higher than
+        # wide in the points of the renderer, so a line stays a pixel lower than wide.
+        line_box = (x0, ly0, lx1, min(ly1, ly0 + lx1 - x0 - 1))
         text = " ".join(words)
         estimated.append(
             Line(
