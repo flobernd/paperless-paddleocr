@@ -137,6 +137,24 @@ def test_spotting_item_gives_one_line_of_its_words():
     assert built.text == "Paperless servat omnia documenta"
 
 
+def test_spotting_item_listed_before_a_higher_one_reads_after_it():
+    result = {
+        "prunedResult": {
+            "spotting_res": {
+                "rec_texts": ["Lower line", "Upper line"],
+                "rec_polys": [
+                    [[100, 150], [600, 150], [600, 190], [100, 190]],
+                    [[100, 100], [600, 100], [600, 140], [100, 140]],
+                ],
+            }
+        }
+    }
+
+    built = spotting_page(result, 1000, 1000, "en")
+
+    assert built.text == "Upper line\nLower line"
+
+
 def test_spotting_answer_without_spotting_res_has_no_line():
     result = {"prunedResult": {"parsing_res_list": []}}
 
