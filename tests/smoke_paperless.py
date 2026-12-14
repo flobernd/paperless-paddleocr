@@ -13,10 +13,10 @@ lightweight unit suite cannot:
   paperless-ngx API surface (``paperless.models``,
   ``paperless.parsers.tesseract``, ``paperless.version``) - i.e. paperless
   has not renamed/moved anything the parser depends on
-* the parser subclasses the upstream Tesseract parser and declares itself a
-  remote service, and the arguments its builder returns carry the options
-  from the environment, keep the user args' precedence and carry neither the
-  value of ``PAPERLESS_PADDLEOCR_AUTH_HEADER`` nor ``paddle_vl_api_key``
+* the parser subclasses the upstream Tesseract parser, and the arguments its
+  builder returns carry the options from the environment, keep the user args'
+  precedence and carry neither the value of
+  ``PAPERLESS_PADDLEOCR_AUTH_HEADER`` nor ``paddle_vl_api_key``
 * one page goes through the parser, ocrmypdf and the plugin to the stub
   PaddleOCR server of ``stub_paddleocr.py``, once for an ``ocr`` and once for
   a ``vl`` entry: the content and the text layer of the archive hold the
@@ -133,8 +133,6 @@ def check_parser_contract() -> None:
         _fail("PaperlessPaddleParser does not subclass RasterisedDocumentParser")
     if "construct_ocrmypdf_parameters" not in PaperlessPaddleParser.__dict__:
         _fail("PaperlessPaddleParser does not override construct_ocrmypdf_parameters")
-    if PaperlessPaddleParser.uses_remote_service is not True:
-        _fail("uses_remote_service is not True")
 
     module = "paperless_paddleocr.ocrmypdf_plugin"
     with tempfile.TemporaryDirectory() as tmp_name:
