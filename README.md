@@ -285,9 +285,11 @@ unchanged.
 | --- | --- | --- | --- |
 | `PAPERLESS_PADDLEOCR_AUTH_HEADER` | none | `Name: value` | unset |
 | `PAPERLESS_PADDLEOCR_CONTENT_FORMAT` | `paddle_content_format` | `markdown`, `text` | `text` |
+| `PAPERLESS_PADDLEOCR_LAYOUT_MAX_NEW_TOKENS` | `paddle_layout_max_new_tokens` | a number of tokens | `4096` |
 | `PAPERLESS_PADDLEOCR_MULTI_LANG_STRATEGY` | `paddle_multi_lang_strategy` | `merge`, `winner` | `winner` |
 | `PAPERLESS_PADDLEOCR_SCORE` | none | an integer | `15` |
 | `PAPERLESS_PADDLEOCR_SERVERS` | `paddle_servers` | the server list | required |
+| `PAPERLESS_PADDLEOCR_SPOTTING_MAX_NEW_TOKENS` | `paddle_spotting_max_new_tokens` | a number of tokens | `8192` |
 | `PAPERLESS_PADDLEOCR_TIMEOUT` | `paddle_timeout` | seconds, 1 or more | `600` |
 | `PAPERLESS_PADDLEOCR_VL_MODE` | `paddle_vl_mode` | `combined`, `layout`, `spotting` | `combined` |
 
@@ -353,6 +355,24 @@ text.
 
 In each mode the words of a line spread across the box of the line, because no answer of the model holds a box for a
 single word. The setting applies to a `vl` server alone.
+
+### `PAPERLESS_PADDLEOCR_LAYOUT_MAX_NEW_TOKENS` and `PAPERLESS_PADDLEOCR_SPOTTING_MAX_NEW_TOKENS`
+
+The most tokens that the model of a PaddleOCR-VL server writes in one recognition: one block in a layout request, and
+the whole page in a spotting request. The layout limit acts in the modes `combined` and `layout` of
+`PAPERLESS_PADDLEOCR_VL_MODE`, and the spotting limit in `combined` and `spotting`. Both settings apply to a `vl` server
+alone.
+
+An answer that reaches its limit ends there with no error. In a test run a spotting answer under a limit of 4096 tokens
+lost the last lines of a page of 150 lines, and a limit of 8192 held each line. The model server of release 3.8.0 holds
+16384 tokens for the image of the page, the prompt and the answer together. It refuses a limit of 16383 or more with
+HTTP 500, which fails the document, and a limit of 16200 passed in a test run.
+
+The plugin checks neither value. The server refuses a value below 1 with HTTP 422 and a message that names
+`maxNewTokens`.
+
+Default: `4096` for the layout limit, which is the limit that the server applies to a request that names none, and
+`8192` for the spotting limit.
 
 ### `PAPERLESS_PADDLEOCR_CONTENT_FORMAT`
 
