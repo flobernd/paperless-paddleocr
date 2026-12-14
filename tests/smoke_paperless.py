@@ -10,9 +10,9 @@ lightweight unit suite cannot:
 * ``paperless_paddleocr.ocrmypdf_plugin`` imports and the ocrmypdf hookimpl
   wiring binds our engine
 * ``paperless_paddleocr.parser`` imports cleanly against the *real*
-  paperless-ngx API surface (``paperless.parsers.tesseract``,
-  ``paperless.version``) - i.e. paperless has not renamed/moved anything
-  the parser depends on
+  paperless-ngx API surface (``paperless.models``,
+  ``paperless.parsers.tesseract``, ``paperless.version``) - i.e. paperless
+  has not renamed/moved anything the parser depends on
 * the parser subclasses the upstream Tesseract parser and declares itself a
   remote service, and the arguments its builder returns carry the options
   from the environment, keep the user args' precedence and carry neither the
