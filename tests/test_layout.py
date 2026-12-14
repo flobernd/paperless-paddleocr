@@ -1,7 +1,7 @@
 """Unit tests for paddle_engine.layout line and column reconstruction.
 
 Test items are bare ``BBox`` tuples; the identity ``_box`` adapter keeps
-the cases readable. ``baseline_of`` is left to default (the bbox bottom).
+the cases readable.
 """
 
 from __future__ import annotations

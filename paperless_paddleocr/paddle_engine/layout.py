@@ -9,12 +9,9 @@ in.
 The algorithm is adapted from Tesseract's ``textord/makerow.cpp``
 row-finding, operating on the boxes of words, lines or blocks rather than on
 connected-component blobs. The public functions are generic over the
-caller's item type via two adapter callables, so :mod:`hocr`, :mod:`merge`
-and :mod:`vl_page` need no shared base class:
-
-* ``bbox_of(item) -> BBox`` -- the item's axis-aligned box.
-* ``baseline_of(item) -> float`` -- the baseline y at the item's horizontal
-  centre; defaults to the bbox bottom edge (``y1``) when ``None``.
+caller's item type through ``bbox_of(item) -> BBox``, which gives the
+axis-aligned box of an item, so :mod:`hocr`, :mod:`merge` and
+:mod:`vl_page` need no shared base class.
 """
 
 from __future__ import annotations
@@ -145,18 +142,16 @@ def _overlap(a0: float, a1: float, b0: float, b1: float) -> float:
 def _make_spans[T](
     items: Sequence[T],
     bbox_of: Callable[[T], BBox],
-    baseline_of: Callable[[T], float] | None,
 ) -> list[_Span]:
     spans: list[_Span] = []
     for item in items:
         box = bbox_of(item)
         x0, y0, x1, y1 = box
-        baseline_y = float(baseline_of(item)) if baseline_of is not None else float(y1)
         spans.append(
             _Span(
                 item=item,
                 bbox=box,
-                baseline_y=baseline_y,
+                baseline_y=float(y1),
                 x_center=(x0 + x1) / 2.0,
                 height=max(1.0, float(y1 - y0)),
             ),
@@ -238,9 +233,8 @@ def _order(rows: list[_Row]) -> list[list[_Span]]:
 def _group_spans[T](
     items: Sequence[T],
     bbox_of: Callable[[T], BBox],
-    baseline_of: Callable[[T], float] | None,
 ) -> list[list[_Span]]:
-    spans = _make_spans(items, bbox_of, baseline_of)
+    spans = _make_spans(items, bbox_of)
     if not spans:
         return []
     if len(spans) == 1:
@@ -256,14 +250,13 @@ def _group_spans[T](
 def group_into_lines[T](
     items: Sequence[T],
     bbox_of: Callable[[T], BBox],
-    baseline_of: Callable[[T], float] | None = None,
 ) -> list[list[T]]:
     """Cluster loose words into reading lines, ordered top-to-bottom.
 
     Each returned line's items are ordered left-to-right. The original
     ``items`` are returned untouched -- this never constructs new objects.
     """
-    return [[s.item for s in row] for row in _group_spans(items, bbox_of, baseline_of)]
+    return [[s.item for s in row] for row in _group_spans(items, bbox_of)]
 
 
 def _row_whitespace(
@@ -419,7 +412,6 @@ def _band_blocks(rows: list[list[_Span]]) -> list[list[list[_Span]]]:
 def reading_blocks[T](
     items: Sequence[T],
     bbox_of: Callable[[T], BBox],
-    baseline_of: Callable[[T], float] | None = None,
 ) -> list[list[list[T]]]:
     """Blocks of reading lines in reading order.
 
@@ -429,7 +421,7 @@ def reading_blocks[T](
     A single-column page returns one flow block, so plain documents are
     unaffected.
     """
-    rows = _group_spans(items, bbox_of, baseline_of)
+    rows = _group_spans(items, bbox_of)
     if not rows:
         return []
     return [[[s.item for s in row] for row in block] for block in _band_blocks(rows)]
