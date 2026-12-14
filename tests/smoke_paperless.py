@@ -219,7 +219,7 @@ def check_document_run() -> None:
     def parse(png: Path, environment: dict[str, str]) -> tuple[str, str]:
         """The content and the text of the archive of one run of the parser."""
         # patch.dict undoes each change to the environment, the one of the
-        # parse method (OMP_THREAD_LIMIT) included, also when a check exits.
+        # parse method (OMP_THREAD_LIMIT) included, also when the parse raises.
         # The parser reads the environment when it is constructed.
         with mock.patch.dict(os.environ, environment), PaperlessPaddleParser() as parser:
             parser.parse(png, "image/png")
