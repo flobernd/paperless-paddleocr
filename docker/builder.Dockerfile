@@ -1,9 +1,7 @@
 # Builder image: produces the paperless-paddleocr wheel.
 #
-# The version-controlled build recipe for the plugin. deploy/Dockerfile
-# (machine-specific, git-ignored) consumes the /dist output as a named build
-# context, so the final paperless image installs a prebuilt wheel and needs
-# no build tools of its own.
+# The image holds the wheel in /dist, from where section B of README.md
+# copies it for the bootstrap script setup.sh.
 #
 # Build context is the repo root.
 FROM python:3.12-slim
