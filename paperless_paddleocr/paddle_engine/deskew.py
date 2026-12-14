@@ -3,8 +3,8 @@
 The classic Postl method: rotate a downscaled binarised page through
 candidate angles and score how sharply ink concentrates into rows (sum of
 squared differences of adjacent row-ink counts). Text lines give a strong
-peak at the deskewed angle. Pure PIL + numpy so the estimator is exact to
-test in CI without paddle installed.
+peak at the deskewed angle. The estimator uses PIL and numpy alone, so it is
+exact to test in CI.
 """
 
 from __future__ import annotations
@@ -15,12 +15,12 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-#: Scans are rarely skewed beyond a few degrees; a wider search would start
+#: Scans are rarely skewed beyond a few degrees. A wider search would start
 #: locking onto rotated tables and figures instead of the text body.
 MAX_SKEW_DEGREES = 5.0
 _COARSE_STEP = 0.5
 _FINE_STEP = 0.1
-#: Skew is a global property; full resolution adds cost, not signal.
+#: Skew is a property of the whole page, so full resolution adds cost and no signal.
 _TARGET_WIDTH = 1200
 
 
@@ -72,8 +72,8 @@ def estimate_skew(input_file: Path) -> float:
     in_range = [angle for angle in fine if abs(angle) <= MAX_SKEW_DEGREES]
     best_angle, _ = _best(binary, in_range, coarse_winner, coarse_score)
 
-    # A best fit at the search boundary means the true angle is outside the
-    # range; rotating by the clamped value would make things worse.
+    # A best fit at the search boundary means that the true angle is outside
+    # the range. Rotating by the clamped value would make things worse.
     if abs(best_angle) >= MAX_SKEW_DEGREES:
         return 0.0
     return best_angle

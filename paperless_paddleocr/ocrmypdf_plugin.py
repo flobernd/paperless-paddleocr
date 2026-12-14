@@ -346,8 +346,9 @@ def validate(pdfinfo: Any, options: Any) -> None:
 def get_ocr_engine() -> Any:
     """Return the PaddleOCR engine.
 
-    ``tryfirst=True`` makes this hookimpl run before the built-in Tesseract
-    plugin's ``get_ocr_engine``; ocrmypdf's ``firstresult=True`` policy then
-    short-circuits, so Tesseract never gets a chance to claim the engine.
+    ``tryfirst=True`` makes this hookimpl run before the ``get_ocr_engine`` of
+    the built-in Tesseract plugin. The ``firstresult=True`` policy of ocrmypdf
+    then stops at the first result, so Tesseract never gets a chance to claim
+    the engine.
     """
     return PaddleOCREngine()
