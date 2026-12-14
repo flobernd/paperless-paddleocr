@@ -3,8 +3,8 @@ name: Smoke (paperless-ngx)
 # Runs inside the real paperless-ngx image so we catch API drift in
 # the paperless parser-plugin surface that the lightweight unit suite
 # (which never imports Django/paperless) cannot. The smoke test sends its
-# pages to a stub PaddleOCR server, which answers from a thread of its own
-# process, so the job runs no PaddleOCR server.
+# pages to a stub PaddleOCR server, which answers from a thread of the smoke
+# test's process, so the job runs no PaddleOCR server.
 
 on:
   push:
