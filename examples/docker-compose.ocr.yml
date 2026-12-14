@@ -1,0 +1,88 @@
+# Example: paperless-ngx + paperless-paddleocr with the PaddleOCR OCR pipeline
+# in the high-stability serving container of PaddleX 3.8 on a CPU.
+#
+# Download the serving SDK of the OCR pipeline and extract it beside this file,
+# which gives the folder paddlex_hps_OCR_sdk/server that the server mounts:
+#   curl -fLO https://paddle-model-ecology.bj.bcebos.com/paddlex/PaddleX3.0/deploy/paddlex_hps/public/sdks/v3.8/paddlex_hps_OCR_sdk.tar.gz
+#   tar -xzf paddlex_hps_OCR_sdk.tar.gz
+#
+# paddlex_hps_OCR_sdk/server/pipeline_config.yaml sets the models of the
+# pipeline, and a change to it takes effect when the server restarts.
+#
+# Build + run from the examples/ directory:
+#   docker compose -f docker-compose.ocr.yml build
+#   docker compose -f docker-compose.ocr.yml up -d
+#
+# Required `.env` keys alongside this file:
+#   PAPERLESS_DB_USER=<db-user>
+#   PAPERLESS_DB_PASSWORD=<strong-db-password>
+# Optional:
+#   PLUGIN_REF=<release tag>   # for reproducible builds (default master)
+#   PAPERLESS_TAG=<tag>        # paperless-ngx base image (default latest)
+
+services:
+  paperless:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        PLUGIN_REF: ${PLUGIN_REF:-master}
+        PAPERLESS_TAG: ${PAPERLESS_TAG:-latest}
+    image: paperless-paddleocr
+    restart: unless-stopped
+    # Compose waits for no health check of the server, so a document that
+    # paperless-ngx consumes before the server answers fails and has to be
+    # processed again.
+    depends_on:
+      - paperless-db
+      - paperless-redis
+      - paddlex-hps-ocr
+    ports:
+      - "8000:8000"
+    volumes:
+      - paperless_data:/usr/src/paperless/data
+      - paperless_media:/usr/src/paperless/media
+      - ./consume:/usr/src/paperless/consume
+    environment:
+      PAPERLESS_REDIS: redis://paperless-redis:6379
+      PAPERLESS_DBHOST: paperless-db
+      PAPERLESS_DBUSER: ${PAPERLESS_DB_USER:?missing PAPERLESS_DB_USER in .env}
+      PAPERLESS_DBPASS: ${PAPERLESS_DB_PASSWORD:?missing PAPERLESS_DB_PASSWORD in .env}
+      PAPERLESS_PADDLEOCR_SERVERS: http://paddlex-hps-ocr:8000/v2/models/ocr/infer
+
+  # The server has no authentication, so it publishes no port.
+  paddlex-hps-ocr:
+    image: ccr-2vdh3abv-pub.cnc.bj.baidubce.com/paddlex/hps:paddlex3.8-cpu
+    restart: unless-stopped
+    init: true
+    working_dir: /app
+    command: /bin/bash server.sh
+    environment:
+      PADDLEX_HPS_DEVICE_TYPE: cpu
+    volumes:
+      - ./paddlex_hps_OCR_sdk/server:/app
+    # With the 64 MB of the Docker default the pipeline fails to load its
+    # model and the server exits.
+    shm_size: 1g
+
+  paperless-db:
+    image: postgres:16
+    restart: unless-stopped
+    volumes:
+      - paperless_db:/var/lib/postgresql/data
+    environment:
+      POSTGRES_DB: paperless
+      POSTGRES_USER: ${PAPERLESS_DB_USER:?missing PAPERLESS_DB_USER in .env}
+      POSTGRES_PASSWORD: ${PAPERLESS_DB_PASSWORD:?missing PAPERLESS_DB_PASSWORD in .env}
+
+  paperless-redis:
+    image: redis:8
+    restart: unless-stopped
+    volumes:
+      - paperless_redis:/data
+
+volumes:
+  paperless_data:
+  paperless_media:
+  paperless_db:
+  paperless_redis:

@@ -1,0 +1,129 @@
+# Example: paperless-ngx + paperless-paddleocr with the PaddleOCR-VL server on
+# an NVIDIA GPU.
+#
+# The services paddleocr-vl-api and paddleocr-vlm-server come from
+# deploy/paddleocr_vl_docker/accelerators/nvidia-gpu/compose.yaml of
+# PaddlePaddle/PaddleOCR at the tag v3.8.0, with three changes:
+#   - The API publishes no port, because the servers have no authentication.
+#   - A volume on /home/paddleocr/.paddlex of each container keeps its models.
+#   - The health check of the model server has a start_period of 900 s where
+#     upstream sets 300 s. Its first start downloads the model of 1.8 GB and
+#     took about 8 minutes in a test run.
+#
+# Build + run from the examples/ directory:
+#   docker compose -f docker-compose.vl.yml build
+#   docker compose -f docker-compose.vl.yml up -d
+#
+# Required `.env` keys alongside this file:
+#   PAPERLESS_DB_USER=<db-user>
+#   PAPERLESS_DB_PASSWORD=<strong-db-password>
+# Optional:
+#   PLUGIN_REF=<release tag>   # for reproducible builds (default master)
+#   PAPERLESS_TAG=<tag>        # paperless-ngx base image (default latest)
+#   API_IMAGE_TAG_SUFFIX, PADDLE_PDX_MODEL_SOURCE, VLM_BACKEND and
+#   VLM_IMAGE_TAG_SUFFIX, with the defaults of upstream's file
+#
+# An SM120 card (RTX 50 series, RTX PRO Blackwell) needs the API image that
+# upstream's file accelerators/nvidia-gpu-sm120/compose.yaml names:
+#   API_IMAGE_TAG_SUFFIX=paddleocr3.8-nvidia-gpu-sm120
+
+services:
+  paperless:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        PLUGIN_REF: ${PLUGIN_REF:-master}
+        PAPERLESS_TAG: ${PAPERLESS_TAG:-latest}
+    image: paperless-paddleocr
+    restart: unless-stopped
+    # Compose waits for no health check of the API, so a document that
+    # paperless-ngx consumes before the API answers fails and has to be
+    # processed again.
+    depends_on:
+      - paperless-db
+      - paperless-redis
+      - paddleocr-vl-api
+    ports:
+      - "8000:8000"
+    volumes:
+      - paperless_data:/usr/src/paperless/data
+      - paperless_media:/usr/src/paperless/media
+      - ./consume:/usr/src/paperless/consume
+    environment:
+      PAPERLESS_REDIS: redis://paperless-redis:6379
+      PAPERLESS_DBHOST: paperless-db
+      PAPERLESS_DBUSER: ${PAPERLESS_DB_USER:?missing PAPERLESS_DB_USER in .env}
+      PAPERLESS_DBPASS: ${PAPERLESS_DB_PASSWORD:?missing PAPERLESS_DB_PASSWORD in .env}
+      PAPERLESS_PADDLEOCR_SERVERS: http://paddleocr-vl-api:8080/layout-parsing
+
+  paddleocr-vl-api:
+    image: ccr-2vdh3abv-pub.cnc.bj.baidubce.com/paddlepaddle/paddleocr-vl:${API_IMAGE_TAG_SUFFIX:-paddleocr3.8-nvidia-gpu}
+    container_name: paddleocr-vl-api
+    depends_on:
+      paddleocr-vlm-server:
+        condition: service_healthy
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["0"]
+              capabilities: [gpu]
+    shm_size: 64g
+    user: root
+    restart: unless-stopped
+    environment:
+      - VLM_BACKEND=${VLM_BACKEND:-vllm}
+      - PADDLE_PDX_MODEL_SOURCE=${PADDLE_PDX_MODEL_SOURCE:-bos}
+    volumes:
+      - paddleocr_vl_api_models:/home/paddleocr/.paddlex
+    command: /bin/bash -c "paddlex --serve --pipeline /home/paddleocr/pipeline_config_${VLM_BACKEND:-vllm}.yaml"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/health || exit 1"]
+
+  paddleocr-vlm-server:
+    image:
+      ccr-2vdh3abv-pub.cnc.bj.baidubce.com/paddlepaddle/paddleocr-genai-${VLM_BACKEND:-vllm}-server:${VLM_IMAGE_TAG_SUFFIX:-paddleocr3.8-nvidia-gpu-vllm0.19.0}
+    container_name: paddleocr-vlm-server
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["0"]
+              capabilities: [gpu]
+    shm_size: 64g
+    user: root
+    restart: unless-stopped
+    environment:
+      - PADDLE_PDX_MODEL_SOURCE=${PADDLE_PDX_MODEL_SOURCE:-bos}
+    volumes:
+      - paddleocr_vlm_server_models:/home/paddleocr/.paddlex
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/health || exit 1"]
+      start_period: 900s
+
+  paperless-db:
+    image: postgres:16
+    restart: unless-stopped
+    volumes:
+      - paperless_db:/var/lib/postgresql/data
+    environment:
+      POSTGRES_DB: paperless
+      POSTGRES_USER: ${PAPERLESS_DB_USER:?missing PAPERLESS_DB_USER in .env}
+      POSTGRES_PASSWORD: ${PAPERLESS_DB_PASSWORD:?missing PAPERLESS_DB_PASSWORD in .env}
+
+  paperless-redis:
+    image: redis:8
+    restart: unless-stopped
+    volumes:
+      - paperless_redis:/data
+
+volumes:
+  paperless_data:
+  paperless_media:
+  paperless_db:
+  paperless_redis:
+  paddleocr_vl_api_models:
+  paddleocr_vlm_server_models:
