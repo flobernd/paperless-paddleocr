@@ -22,4 +22,8 @@ def test_empty_or_non_string_server_list_is_refused_with_the_variable():
 def test_timeout_below_one_is_refused_with_the_variable():
     with pytest.raises(ValueError, match="PAPERLESS_PADDLEOCR_TIMEOUT"):
         ocrmypdf_plugin.check_options(SimpleNamespace(paddle_timeout=0, paddle_servers=_SERVERS))
+    with pytest.raises(ValueError, match="PAPERLESS_PADDLEOCR_TIMEOUT"):
+        ocrmypdf_plugin.check_options(
+            SimpleNamespace(paddle_timeout="600", paddle_servers=_SERVERS)
+        )
     ocrmypdf_plugin.check_options(SimpleNamespace(paddle_timeout=1, paddle_servers=_SERVERS))
