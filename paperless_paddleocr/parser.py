@@ -125,19 +125,21 @@ class PaperlessPaddleParser(RasterisedDocumentParser):
         self.log = logger
 
         # Plugin-specific env vars, read once per parser instance.
-        self._choices: dict[str, str] = {
-            option: env_choice(variable, choices, default)
-            for option, variable, choices, default in CHOICE_OPTIONS
+        self._env_args: dict[str, Any] = {
+            **{
+                option: env_choice(variable, choices, default)
+                for option, variable, choices, default in CHOICE_OPTIONS
+            },
+            "paddle_layout_max_new_tokens": env_int(
+                "PAPERLESS_PADDLEOCR_LAYOUT_MAX_NEW_TOKENS", DEFAULT_LAYOUT_MAX_NEW_TOKENS
+            ),
+            "paddle_markdown_ignore_labels": env_str("PAPERLESS_PADDLEOCR_MARKDOWN_IGNORE_LABELS"),
+            "paddle_servers": env_str("PAPERLESS_PADDLEOCR_SERVERS"),
+            "paddle_spotting_max_new_tokens": env_int(
+                "PAPERLESS_PADDLEOCR_SPOTTING_MAX_NEW_TOKENS", DEFAULT_SPOTTING_MAX_NEW_TOKENS
+            ),
+            "paddle_timeout": env_int("PAPERLESS_PADDLEOCR_TIMEOUT", DEFAULT_TIMEOUT_SECONDS),
         }
-        self._layout_max_new_tokens: int = env_int(
-            "PAPERLESS_PADDLEOCR_LAYOUT_MAX_NEW_TOKENS", DEFAULT_LAYOUT_MAX_NEW_TOKENS
-        )
-        self._markdown_ignore_labels: str = env_str("PAPERLESS_PADDLEOCR_MARKDOWN_IGNORE_LABELS")
-        self._servers: str = env_str("PAPERLESS_PADDLEOCR_SERVERS")
-        self._spotting_max_new_tokens: int = env_int(
-            "PAPERLESS_PADDLEOCR_SPOTTING_MAX_NEW_TOKENS", DEFAULT_SPOTTING_MAX_NEW_TOKENS
-        )
-        self._timeout: int = env_int("PAPERLESS_PADDLEOCR_TIMEOUT", DEFAULT_TIMEOUT_SECONDS)
 
     def construct_ocrmypdf_parameters(
         self,
@@ -170,13 +172,8 @@ class PaperlessPaddleParser(RasterisedDocumentParser):
             )
 
         # A user arg keeps precedence over these environment values.
-        for option, value in self._choices.items():
+        for option, value in self._env_args.items():
             args.setdefault(option, value)
-        args.setdefault("paddle_layout_max_new_tokens", self._layout_max_new_tokens)
-        args.setdefault("paddle_markdown_ignore_labels", self._markdown_ignore_labels)
-        args.setdefault("paddle_servers", self._servers)
-        args.setdefault("paddle_spotting_max_new_tokens", self._spotting_max_new_tokens)
-        args.setdefault("paddle_timeout", self._timeout)
         # The validate hook writes to this path, so a path from the user args
         # would let it overwrite a file that the worker can write.
         args.pop("paddle_mask_report", None)
