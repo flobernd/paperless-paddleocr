@@ -3,11 +3,9 @@
 :class:`PaperlessPaddleParser` subclasses paperless-ngx's Tesseract parser and
 overrides only ``construct_ocrmypdf_parameters``, so each paperless-ngx
 version keeps its own parse flow, image handling, PDF/A conversion and
-``OCR_MODE`` semantics. The override adds this package's ocrmypdf plugin,
-translates paperless's Tesseract language codes to PaddleOCR codes and
-passes the ``paddle_engine``, ``paddle_multi_lang_strategy``,
-``paddle_vl_model_name``, ``paddle_vl_pipeline_version`` and
-``paddle_vl_server_url`` options.
+``OCR_MODE`` semantics. The override adds this package's ocrmypdf plugin and
+passes the ``paddle_content_format``, ``paddle_multi_lang_strategy``,
+``paddle_servers``, ``paddle_timeout`` and ``paddle_vl_mode`` options.
 
 The plugin relies on three contracts of the parent's parse method:
 
@@ -22,7 +20,6 @@ The plugin relies on three contracts of the parent's parse method:
 from __future__ import annotations
 
 import logging
-import os
 from pathlib import Path
 from typing import Any, Final
 
@@ -30,14 +27,16 @@ from paperless.parsers.tesseract import RasterisedDocumentParser
 from paperless.version import __version__ as _host_version
 
 from paperless_paddleocr import (
+    CONTENT_FORMATS,
+    DEFAULT_CONTENT_FORMAT,
     DEFAULT_STRATEGY,
-    DEFAULT_VL_MODEL_NAME,
-    DEFAULT_VL_PIPELINE_VERSION,
+    DEFAULT_TIMEOUT_SECONDS,
+    DEFAULT_VL_MODE,
     STRATEGY_CHOICES,
+    VL_MODES,
     __version__,
 )
-from paperless_paddleocr.env import engine_from_env, env_choice, env_int, env_str
-from paperless_paddleocr.languages import resolve_paddle_languages
+from paperless_paddleocr.env import env_choice, env_int, env_str
 
 logger = logging.getLogger("paperless.parsing.paddleocr")
 
@@ -79,13 +78,6 @@ def _user_plugins(value: Any) -> list[Any]:
     return [item for item in items if str(item) != _OCRMYPDF_PLUGIN_MODULE]
 
 
-def _is_remote_engine() -> bool:
-    try:
-        return engine_from_env() == "vl-remote"
-    except ValueError:
-        return False
-
-
 class PaperlessPaddleParser(RasterisedDocumentParser):
     """OCR parser using PaddleOCR via ocrmypdf (drop-in for the Tesseract parser)."""
 
@@ -93,13 +85,7 @@ class PaperlessPaddleParser(RasterisedDocumentParser):
     version: str = __version__
     author: str = "Florian Bernd"
     url: str = "https://github.com/flobernd/paperless-paddleocr"
-    # The registry reads this flag on the class, so the engine variable sets it
-    # at import. The builder forces the same engine onto each ocrmypdf run. An
-    # unknown value raises at construction and not at import: the registry logs
-    # a failed import once and then gives each document to Tesseract, whereas a
-    # failed construction fails each document with an error that names the
-    # variable.
-    uses_remote_service: bool = _is_remote_engine()
+    uses_remote_service: bool = True
 
     @classmethod
     def score(
@@ -114,31 +100,31 @@ class PaperlessPaddleParser(RasterisedDocumentParser):
         return env_int("PAPERLESS_PADDLEOCR_SCORE", default=15)
 
     def __init__(self, logging_group: object | None = None) -> None:
-        # The guard and the engine read raise before the parent creates its
-        # scratch directory, which no __exit__ would remove after a failed
-        # construction.
+        # The guard raises before the parent creates its scratch directory,
+        # which no __exit__ would remove after a failed construction.
         if not _BUILDER_HOOK_PRESENT:
             raise RuntimeError(_BUILDER_HOOK_MISSING)
-        self._engine: str = engine_from_env()
         super().__init__(logging_group)
         self.log = logger
 
         # Plugin-specific env vars, read once per parser instance.
+        self._content_format: str = env_choice(
+            "PAPERLESS_PADDLEOCR_CONTENT_FORMAT",
+            CONTENT_FORMATS,
+            DEFAULT_CONTENT_FORMAT,
+        )
         self._strategy: str = env_choice(
             "PAPERLESS_PADDLEOCR_MULTI_LANG_STRATEGY",
             STRATEGY_CHOICES,
             DEFAULT_STRATEGY,
         )
-        self._vl_server_url: str = env_str("PAPERLESS_PADDLEOCR_VL_SERVER_URL")
-        self._vl_model_name: str = env_str(
-            "PAPERLESS_PADDLEOCR_VL_MODEL_NAME",
-            DEFAULT_VL_MODEL_NAME,
+        self._servers: str = env_str("PAPERLESS_PADDLEOCR_SERVERS")
+        self._timeout: int = env_int("PAPERLESS_PADDLEOCR_TIMEOUT", DEFAULT_TIMEOUT_SECONDS)
+        self._vl_mode: str = env_choice(
+            "PAPERLESS_PADDLEOCR_VL_MODE",
+            VL_MODES,
+            DEFAULT_VL_MODE,
         )
-        self._vl_pipeline_version: str = env_str(
-            "PAPERLESS_PADDLEOCR_VL_PIPELINE_VERSION",
-            DEFAULT_VL_PIPELINE_VERSION,
-        )
-        self._lang_override: str | None = os.environ.get("PAPERLESS_PADDLEOCR_LANGUAGE")
 
     def construct_ocrmypdf_parameters(
         self,
@@ -167,33 +153,13 @@ class PaperlessPaddleParser(RasterisedDocumentParser):
             del args["paddle_vl_api_key"]
             self.log.warning(
                 "Ignoring paddle_vl_api_key from the OCR user args. "
-                "Set PAPERLESS_PADDLEOCR_VL_API_KEY instead.",
+                "Remove the key from PAPERLESS_OCR_USER_ARGS.",
             )
-
-        # Upstream merges the user args last, and a language the user sets
-        # there keeps that precedence.
-        user_args = self.settings.user_args
-        if not (isinstance(user_args, dict) and "language" in user_args):
-            args["language"] = "+".join(
-                resolve_paddle_languages(self.settings.language, self._lang_override),
-            )
-
-        # uses_remote_service follows PAPERLESS_PADDLEOCR_ENGINE. A user arg
-        # that switched a classic engine to vl-remote would send documents to
-        # a server while the registry treats the parser as local.
-        user_engine = args.get("paddle_engine")
-        if user_engine is not None and user_engine != self._engine:
-            self.log.warning(
-                "Ignoring paddle_engine=%r from the OCR user args. The engine comes from "
-                "PAPERLESS_PADDLEOCR_ENGINE only (%s).",
-                user_engine,
-                self._engine,
-            )
-        args["paddle_engine"] = self._engine
 
         # A user arg keeps precedence over these environment values.
+        args.setdefault("paddle_content_format", self._content_format)
         args.setdefault("paddle_multi_lang_strategy", self._strategy)
-        args.setdefault("paddle_vl_model_name", self._vl_model_name)
-        args.setdefault("paddle_vl_pipeline_version", self._vl_pipeline_version)
-        args.setdefault("paddle_vl_server_url", self._vl_server_url)
+        args.setdefault("paddle_servers", self._servers)
+        args.setdefault("paddle_timeout", self._timeout)
+        args.setdefault("paddle_vl_mode", self._vl_mode)
         return args
