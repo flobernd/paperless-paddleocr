@@ -2,8 +2,9 @@
 
 When :class:`~paperless_paddleocr.paddle_engine.PaddleOCREngine` runs one pass
 for each ``ocr`` entry of the server list, the passes are keyed by the URL of
-their server. The ``winner`` strategy picks the pass with the highest aggregate
-confidence, whose page the engine writes as it stands. The ``merge`` strategy
+their server. The ``winner`` strategy picks the pass with the highest score, the
+sum of the confidence of each word times the count of its letters and digits,
+and the engine writes the page of that pass as it stands. The ``merge`` strategy
 keeps the word boxes of all passes that survive an NMS, in which a word with a
 letter or a digit goes before a word of punctuation alone and the confidence
 orders the words of each kind. :func:`_merged_page` builds the page of the
@@ -58,15 +59,25 @@ def page_words(page: Page) -> list[Word]:
 
 
 def winner(per_pass_words: dict[str, list[Word]]) -> str:
-    """The key, the URL of a server, of the pass whose words have the highest sum of confidences."""
-    by_pass_conf = {url: sum(w.confidence for w in words) for url, words in per_pass_words.items()}
-    winner_url = max(by_pass_conf, key=lambda k: by_pass_conf[k])
+    """The key, the URL of a server, of the pass whose words have the highest score.
+
+    The score of a pass is the sum of the confidence of each word times the
+    count of its letters and digits. A server whose model lacks the script of
+    a line can read the line as punctuation alone, with a confidence as high
+    as the other server gives the line, and such a word adds nothing to the
+    score of its pass.
+    """
+    scores = {
+        url: sum(w.confidence * sum(ch.isalnum() for ch in w.text) for w in words)
+        for url, words in per_pass_words.items()
+    }
+    winner_url = max(scores, key=lambda url: scores[url])
     log.info(
         "multi-server winner: the server at %s (score=%d, %d words). Other scores: %s",
         winner_url,
-        by_pass_conf[winner_url],
+        scores[winner_url],
         len(per_pass_words[winner_url]),
-        {url: s for url, s in by_pass_conf.items() if url != winner_url},
+        {url: s for url, s in scores.items() if url != winner_url},
     )
     return winner_url
 

@@ -82,12 +82,29 @@ def _generate(tmp_path, make_stub, strategy, passes):
     return out_hocr, out_text, stubs
 
 
-def test_winner_keeps_the_pass_with_the_higher_aggregate_confidence(tmp_path, make_stub):
+def test_winner_keeps_the_pass_with_the_higher_score(tmp_path, make_stub):
     passes = [_pruned(("cat", (0, 0, 50, 20), 0.6)), _pruned(("Katze", (0, 0, 50, 20), 0.95))]
     out_hocr, out_text, stubs = _generate(tmp_path, make_stub, "winner", passes)
     assert _hocr_words(out_hocr) == ["Katze"]
     assert out_text.read_text(encoding="utf-8") == "Katze\n"
     assert [len(server.received) for server in stubs] == [1, 1]
+
+
+def test_winner_weighs_each_word_by_its_letters_and_digits(tmp_path, make_stub):
+    # The first pass has the highest sum of confidences and a comma with no letter or
+    # digit. The third has the most letters and digits. A word that ends with a period
+    # still counts its letters and digits.
+    passes = [
+        _pruned(
+            ("a.", (0, 0, 20, 20), 0.99),
+            ("b.", (40, 0, 60, 20), 0.99),
+            (",", (80, 0, 90, 20), 0.99),
+        ),
+        _pruned(("ab12.", (0, 40, 80, 60), 0.6)),
+        _pruned(("abcde", (100, 40, 180, 60), 0.3)),
+    ]
+    out_hocr, _, _ = _generate(tmp_path, make_stub, "winner", passes)
+    assert _hocr_words(out_hocr) == ["ab12."]
 
 
 def test_merge_keeps_highest_confidence_box_per_location(tmp_path, make_stub):

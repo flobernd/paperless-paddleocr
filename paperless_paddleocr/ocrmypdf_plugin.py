@@ -97,7 +97,8 @@ def add_options(parser: Any) -> None:
         dest="paddle_multi_lang_strategy",
         help=(
             "How to combine the passes of several ocr servers: 'winner' "
-            "(default, keep the pass with the highest aggregate confidence) "
+            "(default, keep the pass with the highest score, the sum of the "
+            "confidence of each word times the count of its letters and digits) "
             "or 'merge' (NMS-merge the word boxes of all passes)."
         ),
     )
