@@ -133,6 +133,22 @@ def test_merge_breaks_a_confidence_tie_in_reading_order(tmp_path, make_stub):
     assert _hocr_words(out_hocr) == ["first"]
 
 
+def test_merge_ranks_a_word_with_a_letter_or_a_digit_before_punctuation(tmp_path, make_stub):
+    # The first pass reads the two boxes as punctuation alone with a higher confidence.
+    # Katze, ends with a mark and 2026 holds digits alone, and the third word of the
+    # first pass overlaps no other word.
+    passes = [
+        _pruned(
+            (",", (0, 0, 50, 20), 0.99),
+            (".", (0, 40, 50, 60), 0.99),
+            (".", (100, 70, 150, 90), 0.99),
+        ),
+        _pruned(("Katze,", (0, 0, 50, 20), 0.97), ("2026", (0, 40, 50, 60), 0.97)),
+    ]
+    out_hocr, _, _ = _generate(tmp_path, make_stub, "merge", passes)
+    assert sorted(_hocr_words(out_hocr)) == [".", "2026", "Katze,"]
+
+
 def test_check_options_rejects_unknown_strategy():
     with pytest.raises(ValueError, match="paddle_multi_lang_strategy"):
         ocrmypdf_plugin.check_options(_opts(paddle_multi_lang_strategy="vote"))

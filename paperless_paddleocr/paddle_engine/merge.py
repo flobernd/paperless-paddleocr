@@ -3,9 +3,11 @@
 When :class:`~paperless_paddleocr.paddle_engine.PaddleOCREngine` runs one pass
 for each ``ocr`` entry of the server list, the passes are keyed by the URL of
 their server. The ``winner`` strategy picks the pass with the highest aggregate
-confidence, whose page the engine writes as it stands, and ``merge`` keeps the
-word boxes of all passes that survive an NMS by confidence. :func:`_merged_page`
-builds the page of the hOCR from the words that remain.
+confidence, whose page the engine writes as it stands. The ``merge`` strategy
+keeps the word boxes of all passes that survive an NMS, in which a word with a
+letter or a digit goes before a word of punctuation alone and the confidence
+orders the words of each kind. :func:`_merged_page` builds the page of the
+hOCR from the words that remain.
 """
 
 from __future__ import annotations
@@ -115,18 +117,27 @@ def _blocks_to_text(blocks: list[list[list[Word]]]) -> str:
 
 
 def _nms_merge(words: list[Word]) -> list[Word]:
-    """Greedy NMS by descending confidence, then re-order for reading.
+    """Greedy NMS by rank, then re-order for reading.
 
-    Surviving words are re-sequenced through :func:`layout.reading_blocks`
-    so the merged hOCR and sidecar read in banded reading order:
-    column bands left-to-right, lines top-to-bottom within each band.
+    A word with a letter or a digit goes before each word of punctuation
+    alone, whatever their confidences, and the descending confidence orders
+    the words of each kind. Surviving words are re-sequenced through
+    :func:`layout.reading_blocks` so the merged hOCR and sidecar read in
+    banded reading order: column bands left-to-right, lines top-to-bottom
+    within each band.
     """
     # Kept words are indexed by the horizontal bands they touch. IoU is zero
     # for vertically disjoint boxes, so a candidate only needs the kept words
     # of its own bands and the outcome matches a scan over all of them.
     bands: dict[int, list[Word]] = {}
     kept: list[Word] = []
-    for candidate in sorted(words, key=lambda w: w.confidence, reverse=True):
+    # A server whose model lacks the script of a line can read the line as
+    # punctuation alone, over the box of the line and with a confidence as high
+    # as the other server gives the line. Ranking each word with a letter or a
+    # digit first keeps the line.
+    for candidate in sorted(
+        words, key=lambda w: (any(ch.isalnum() for ch in w.text), w.confidence), reverse=True
+    ):
         _x0, y0, _x1, y1 = candidate.box
         touched = range(min(y0, y1) // _NMS_BAND_PX, max(y0, y1) // _NMS_BAND_PX + 1)
         if any(

@@ -142,7 +142,9 @@ class PaddleOCREngine(OcrEngine):
           aggregate confidence (the sum of its word confidences) as a run with
           its server alone writes it.
           More consistent on documents whose pages are single-script.
-        * ``merge`` - NMS-merge word boxes from all passes by confidence.
+        * ``merge`` - NMS-merge word boxes from all passes, where a word with
+          a letter or a digit goes before a word of punctuation alone and the
+          confidence orders the words of each kind.
 
         The sidecar is the plain text of the page, which ends with a line
         break. With the ``paddle_content_format`` ``markdown`` it is the
