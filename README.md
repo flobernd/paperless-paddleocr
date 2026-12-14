@@ -347,7 +347,9 @@ A block whose text the spotting request did not find takes estimated lines, and 
 layer of the archive PDF and out of the stored text.
 
 **`layout`** places each block at its box and estimates its lines from the shape of the box and the length of its
-text, so the highlight of a search hit in a PDF viewer is approximate. The stored text is the same as in `combined`.
+text, so the highlight of a search hit in a PDF viewer is approximate. The stored text is the same as in `combined`. The
+server joins a paragraph that goes on in the next column into one block, and the plugin spreads its text over the boxes
+of its parts by their areas. The stored text and the markdown keep such a paragraph whole.
 
 **`spotting`** has neither markdown nor the reading order of the model. The plugin orders the lines in the banded
 reading order of [Performance notes](#performance-notes), and a document in the `markdown` format stores this plain
@@ -510,7 +512,8 @@ language check of ocrmypdf passes.
 > For languages written without spaces between words (Chinese, Japanese, Thai, ...) the invisible text layer carries a
 > box for each line rather than for each word, so search-hit highlighting in PDF viewers selects whole lines. In the
 > mode `layout`, the line estimate breaks a text between words alone, so each reading line of such a text gets one box
-> across its share of the block. Extracted text and search results are unaffected.
+> across its share of the block. The one cut inside such a line falls at the border between two boxes of a paragraph
+> that the server joined across a column break. Extracted text and search results are unaffected.
 
 ## Performance notes
 

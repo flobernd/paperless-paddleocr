@@ -4,10 +4,18 @@ A layout answer gives the text and the box of each block of the page, and no lin
 geometry. The lines of a block are estimated from the length of its text and the shape of its
 box, and the words of each line are spread across the line. A spotting answer gives the text and
 the box of each line, and the words of each line are spread across its box.
+
+The server joins a paragraph that goes on in another column into a merged group: the first block
+of the group holds the whole text, and each other block of the group is blank. The text of such a
+group is spread over the boxes of its blocks by their areas. Each border between two boxes lies at
+the break between two words or two reading lines nearest to its share, or at the share itself
+where no such break lies within _CUT_REACH characters. The plain text and the markdown keep the
+paragraph whole.
 """
 
 from __future__ import annotations
 
+import itertools
 import math
 import re
 from html.parser import HTMLParser
@@ -34,6 +42,12 @@ _OCR_SYSTEM = "PaddleOCR-VL via paperless-paddleocr"
 #: of a known length fills in a box of a known shape.
 _GLYPH_WIDTH = 0.5
 _LINE_PITCH = 1.2
+
+#: A border between two boxes of a merged group moves to a break between two words or two
+#: reading lines within this many characters of its share. A cut inside a word costs a search
+#: hit in a PDF viewer, and a text without spaces, such as Chinese, has no break near most
+#: shares, so its border falls at the share itself.
+_CUT_REACH = 16
 
 #: The request asks for no image, so the link that the server writes for an
 #: image, a chart or a seal block leads nowhere.
@@ -85,6 +99,14 @@ def _blocks_page(
     A spotted line goes to the first block of the list that holds its center. A block with text
     and no spotted line takes the lines that its text is estimated to fill. A spotted line in no
     block follows the blocks in a block of its own, and the plain text leaves it out.
+
+    The server writes the whole text of a merged group, a paragraph that goes on in another
+    column, into the first block of the group and leaves each other block of the group blank.
+    Where no block of the group holds a spotted line, its text is spread over the boxes of the
+    group by their areas, and each block takes the estimated lines of its part. Each border
+    between two parts lies at the break between two words or two reading lines nearest to its
+    share, or at the share itself where no such break lies within _CUT_REACH characters. The
+    plain text and the markdown keep the paragraph whole.
     """
     page = Page(width=width, height=height, lang=lang, ocr_system=_OCR_SYSTEM)
     blocks = result["prunedResult"]["parsing_res_list"]
@@ -103,25 +125,94 @@ def _blocks_page(
                 break
         else:
             stray.append(line)
-    texts: list[str] = []
-    for block, box, lines in zip(blocks, boxes, held, strict=True):
+    readings: list[list[str]] = []
+    tables: list[bool] = []
+    for block in blocks:
         content = block["block_content"]
         table_rows = _table_rows(content) if block["block_label"] == "table" else None
-        table = table_rows is not None
-        reading = table_rows if table_rows is not None else _text_lines(content)
-        if reading:
-            texts.append("\n".join(reading))
+        tables.append(table_rows is not None)
+        readings.append(table_rows if table_rows is not None else _text_lines(content))
+    texts = ["\n".join(reading) for reading in readings if reading]
+    parts = _block_parts(blocks, readings, boxes, held)
+    for box, lines, part, table in zip(boxes, held, parts, tables, strict=True):
         if lines:
             # reading_blocks would split rows that share a wide gap into columns, and so read
             # a table down its columns.
             rows = group_into_lines(lines, bbox_of=lambda line: line.box)
             page.blocks.append(Block(box=box, lines=[line for row in rows for line in row]))
-        elif reading:
-            page.blocks.append(Block(box=box, lines=_estimated_lines(box, reading, table=table)))
+        elif part:
+            page.blocks.append(Block(box=box, lines=_estimated_lines(box, part, table=table)))
     for group in reading_blocks(stray, bbox_of=lambda line: line.box):
         page.blocks.extend(Block(box=line.box, lines=[line]) for row in group for line in row)
     markdown = _IMAGE_LINK.sub("", result["markdown"]["text"]).strip()
     return BuiltPage(page=page, text="\n\n".join(texts), markdown=markdown or None)
+
+
+def _block_parts(
+    blocks: list[dict[str, Any]],
+    readings: list[list[str]],
+    boxes: list[BBox],
+    held: list[list[Line]],
+) -> list[list[str]]:
+    """The reading lines that the line estimate of each block takes.
+
+    A block outside a merged group takes its own reading lines. A merged group is a block of the
+    label text with text and the blocks that directly follow it, are blank, have the label text
+    and carry its group_id, where none of these blocks holds a spotted line. Its text is spread
+    over the boxes of the group.
+    """
+    parts = list(readings)
+    start = 0
+    while start < len(blocks):
+        end = start + 1
+        # The server merges blocks of the label text alone. It counts the number of a group
+        # before it drops a figure inside a table and gives a block without a group its index
+        # after the drop, so behind such a figure two neighbours of different groups can carry
+        # one group_id.
+        if blocks[start]["block_label"] == "text" and readings[start]:
+            while (
+                end < len(blocks)
+                and not readings[end]
+                and blocks[end]["block_label"] == "text"
+                and blocks[end]["group_id"] == blocks[start]["group_id"]
+            ):
+                end += 1
+        if end - start > 1 and not any(held[start:end]):
+            parts[start:end] = _spread(readings[start], boxes[start:end])
+        start = end
+    return parts
+
+
+def _spread(reading: list[str], boxes: list[BBox]) -> list[list[str]]:
+    """The reading lines of each box of a merged group, cut at the shares of the box areas."""
+    # Offsets run over the reading lines with nothing between two lines, so the length of the
+    # text is the one that _wrap counts.
+    starts = list(itertools.accumulate(map(len, reading[:-1]), initial=0))
+    length = sum(map(len, reading))
+    breaks = sorted(
+        starts[1:]
+        + [
+            start + space.start()
+            for start, line in zip(starts, reading, strict=True)
+            for space in re.finditer(r"\s+", line)
+        ]
+    )
+    areas = [max(x1 - x0, 1) * max(y1 - y0, 1) for x0, y0, x1, y1 in boxes]
+    total = sum(areas)
+    borders = [0]
+    for upto in itertools.accumulate(areas[:-1]):
+        share = length * upto / total
+        near = [offset for offset in breaks if abs(offset - share) <= _CUT_REACH]
+        borders.append(min(near, key=lambda offset: abs(offset - share)) if near else round(share))
+    borders.append(length)
+    parts: list[list[str]] = []
+    for begin, end in itertools.pairwise(borders):
+        pieces = (
+            line[max(begin - start, 0) : max(end - start, 0)].strip()
+            for start, line in zip(starts, reading, strict=True)
+        )
+        parts.append([piece for piece in pieces if piece])
+    return parts
 
 
 def _table_rows(content: str) -> list[str] | None:

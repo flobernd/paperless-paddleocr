@@ -4,9 +4,34 @@ text and, from a layout answer, its markdown.
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
 from stub_paddleocr import fixture_answer
 
+from paperless_paddleocr.paddle_engine.hocr import BuiltPage
 from paperless_paddleocr.paddle_engine.vl_page import combined_page, layout_page, spotting_page
+
+_SENTENCE = "one two three four five six seven eight"
+
+
+def _block(label: str, content: str, bbox: list[int], group_id: int) -> dict[str, Any]:
+    return {
+        "block_label": label,
+        "block_content": content,
+        "block_bbox": bbox,
+        "group_id": group_id,
+    }
+
+
+def _layout(*blocks: dict[str, Any]) -> dict[str, Any]:
+    return {"prunedResult": {"parsing_res_list": list(blocks)}, "markdown": {"text": ""}}
+
+
+def _block_texts(built: BuiltPage) -> list[str]:
+    return [" ".join(line.text for line in block.lines) for block in built.page.blocks]
 
 
 def test_paragraph_block_fills_the_lines_its_shape_gives():
@@ -263,4 +288,110 @@ def test_combined_table_block_reads_its_cells_row_by_row():
         "11",
         "1,302.10",
         "2,975.40",
+    ]
+
+
+def test_merged_groups_of_the_saved_answer_spread_over_their_boxes():
+    fixture = Path(__file__).parent / "fixtures" / "layout-merged-groups.json"
+    blocks = json.loads(fixture.read_text(encoding="utf-8"))
+    result = {"prunedResult": {"parsing_res_list": blocks}, "markdown": {"text": ""}}
+
+    built = layout_page(result, 1524, 1368, "en")
+
+    assert [
+        [(len(line.text), line.box) for line in block.lines] for block in built.page.blocks
+    ] == [
+        [(37, (7, 1303, 361, 1351))],
+        [(73, (389, 198, 741, 295))],
+        [(163, (388, 1135, 743, 1351))],
+        [(219, (770, 774, 1124, 1062))],
+        [(55, (770, 1277, 1124, 1352))],
+        [(9, (1154, 773, 1332, 797))],
+    ]
+
+
+def test_merged_text_with_spaces_keeps_its_words_whole():
+    result = _layout(
+        _block("text", _SENTENCE, [0, 0, 100, 120], 0),
+        _block("text", "", [200, 0, 300, 120], 0),
+    )
+
+    built = layout_page(result, 400, 200, "en")
+
+    assert _block_texts(built) == ["one two three four", "five six seven eight"]
+    assert built.text == _SENTENCE
+
+
+def test_merged_group_of_three_boxes_puts_each_border_at_the_share_up_to_it():
+    result = _layout(
+        _block("text", _SENTENCE, [0, 0, 100, 120], 0),
+        _block("text", "", [200, 0, 300, 120], 0),
+        _block("text", "", [0, 140, 400, 200], 0),
+    )
+
+    built = layout_page(result, 400, 200, "en")
+
+    assert _block_texts(built) == ["one two", "three four", "five six seven eight"]
+
+
+def test_merged_text_far_from_a_break_is_cut_at_the_share():
+    result = _layout(
+        _block("text", "字" * 80 + "\n" + "字" * 20, [0, 0, 100, 120], 0),
+        _block("text", "", [200, 0, 300, 120], 0),
+    )
+
+    built = layout_page(result, 400, 200, "en")
+
+    assert [[len(line.text) for line in block.lines] for block in built.page.blocks] == [
+        [50],
+        [30, 20],
+    ]
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        pytest.param(
+            _block("text", _SENTENCE, [0, 0, 100, 120], 0),
+            _block("text", "", [200, 0, 300, 120], 1),
+            id="another group_id",
+        ),
+        pytest.param(
+            _block("text", _SENTENCE, [0, 0, 100, 120], 0),
+            _block("image", "", [200, 0, 300, 120], 0),
+            id="image follower",
+        ),
+        pytest.param(
+            _block("paragraph_title", _SENTENCE, [0, 0, 100, 120], 0),
+            _block("text", "", [200, 0, 300, 120], 0),
+            id="heading first",
+        ),
+    ],
+)
+def test_blank_block_outside_the_group_takes_no_text(first, second):
+    built = layout_page(_layout(first, second), 400, 200, "en")
+
+    assert _block_texts(built) == [_SENTENCE]
+
+
+def test_combined_group_with_a_spotted_line_keeps_the_whole_text_in_the_first_box():
+    layout = _layout(
+        _block("text", _SENTENCE, [0, 0, 100, 120], 0),
+        _block("text", "", [200, 0, 300, 120], 0),
+    )
+    spotting = {
+        "prunedResult": {
+            "spotting_res": {
+                "rec_texts": ["five six seven eight"],
+                "rec_polys": [[[210, 40], [290, 40], [290, 80], [210, 80]]],
+            }
+        }
+    }
+
+    built = combined_page(layout, spotting, 400, 200, "en")
+
+    first, second = built.page.blocks
+    assert " ".join(line.text for line in first.lines) == _SENTENCE
+    assert [(line.text, line.box) for line in second.lines] == [
+        ("five six seven eight", (210, 40, 290, 80))
     ]
