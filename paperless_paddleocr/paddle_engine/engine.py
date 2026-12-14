@@ -129,7 +129,7 @@ class PaddleOCREngine(OcrEngine):
         * ``winner`` (default) - write the page of the pass with the highest
           aggregate confidence (the sum of its word confidences) as a run with
           its server alone writes it.
-          Faster and more consistent on documents whose pages are single-script.
+          More consistent on documents whose pages are single-script.
         * ``merge`` - NMS-merge word boxes from all passes by confidence.
           Right choice for genuinely mixed-script pages.
 
