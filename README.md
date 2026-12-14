@@ -377,7 +377,9 @@ alone.
 An answer that reaches its limit ends there with no error. In a test run a spotting answer under a limit of 4096 tokens
 lost the last lines of a page of 150 lines, and a limit of 8192 held each line. The model server of release 3.8.0 holds
 16384 tokens for the image of the page, the prompt and the answer together. It refuses a limit of 16383 or more with
-HTTP 500, which fails the document, and a limit of 16200 passed in a test run.
+HTTP 500, which fails the document, and a limit of 16200 passed in a test run. An answer that needs more room than the
+model server holds ends with no error as well: in a test run under a limit of 16200, the spotting answer for a page of
+1040 lines came with HTTP 200 and held 942 items, which name 919 of the lines.
 
 The plugin checks neither value. The server refuses a value below 1 with HTTP 422 and a message that names
 `maxNewTokens`.
