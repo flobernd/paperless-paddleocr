@@ -1,16 +1,18 @@
 """The page of the text layer from an answer of PaddleOCR-VL.
 
 A layout answer gives the text and the box of each block of the page, and no line or word
-geometry. The lines of a block are estimated from the length of its text and the shape of its
-box, and the words of each line are spread across the line. A spotting answer gives the text and
-the box of each line, and the words of each line are spread across its box.
+geometry. A spotting answer gives the text and the box of each line, and the words of each line
+are spread across its box. In the mode ``combined`` a block takes the spotted lines that lie in
+it. A block with text and no spotted line takes the lines that its text is estimated to fill,
+from the length of the text and the shape of the box, and the words of each line are spread
+across the line.
 
 The server joins a paragraph that goes on in another column into a merged group: the first block
-of the group holds the whole text, and each other block of the group is blank. The text of such a
-group is spread over the boxes of its blocks by their areas. Each border between two boxes lies at
-the break between two words or two reading lines nearest to its share, or at the share itself
-where no such break lies within _CUT_REACH characters. The plain text and the markdown keep the
-paragraph whole.
+of the group holds the whole text, and each other block of the group is blank. Where none of the
+blocks of such a group holds a spotted line, its text is spread over the boxes of its blocks by
+their areas. Each border between two boxes lies at the break between two words or two reading
+lines nearest to its share, or at the share itself where no such break lies within _CUT_REACH
+characters. The plain text and the markdown keep the paragraph whole.
 """
 
 from __future__ import annotations
