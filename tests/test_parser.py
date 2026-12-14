@@ -1,7 +1,8 @@
 """The parser module on top of fake paperless-ngx modules.
 
 The unit environment has no paperless-ngx, so each case imports the parser
-anew against fakes that give it the parent class and the host version.
+anew against fakes that give it the parent class, the host version and the
+OCR modes.
 """
 
 from __future__ import annotations
@@ -29,6 +30,10 @@ class _Parent(_ParentWithoutBuilder):
         return {}
 
 
+class _ModeChoices:
+    REDO = "redo"
+
+
 @pytest.fixture
 def load_parser(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., ModuleType]]:
     def load(
@@ -40,7 +45,10 @@ def load_parser(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., Modul
         tesseract.RasterisedDocumentParser = parent
         host = ModuleType("paperless.version")
         host.__version__ = version
+        models = ModuleType("paperless.models")
+        models.ModeChoices = _ModeChoices
         monkeypatch.setitem(sys.modules, "paperless", ModuleType("paperless"))
+        monkeypatch.setitem(sys.modules, "paperless.models", models)
         monkeypatch.setitem(sys.modules, "paperless.parsers", ModuleType("paperless.parsers"))
         monkeypatch.setitem(sys.modules, "paperless.parsers.tesseract", tesseract)
         monkeypatch.setitem(sys.modules, "paperless.version", host)

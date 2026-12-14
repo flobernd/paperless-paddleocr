@@ -1,16 +1,26 @@
 """Paperless-ngx parser plugin that runs ocrmypdf with the PaddleOCR engine.
 
 :class:`PaperlessPaddleParser` subclasses paperless-ngx's Tesseract parser and
-overrides only ``construct_ocrmypdf_parameters``, so each paperless-ngx
-version keeps its own parse flow, image handling, PDF/A conversion and
-``OCR_MODE`` semantics. The override adds this package's ocrmypdf plugin and
-passes the ``paddle_content_format``, ``paddle_multi_lang_strategy``,
-``paddle_servers``, ``paddle_timeout`` and ``paddle_vl_mode`` options.
+overrides ``construct_ocrmypdf_parameters`` and ``extract_text``, so each
+paperless-ngx version keeps its own parse flow, image handling, PDF/A
+conversion and ``OCR_MODE`` semantics. The first override adds this package's
+ocrmypdf plugin and passes the ``paddle_content_format``,
+``paddle_multi_lang_strategy``, ``paddle_servers``, ``paddle_timeout`` and
+``paddle_vl_mode`` options.
 
-The plugin relies on three contracts of the parent's parse method:
+In redo mode the parent takes the document text from the archive, because
+ocrmypdf blanks the visible text of a page before the engine reads it. The
+override of ``extract_text`` returns the sidecar of a redo run when the
+markdown format is set and the archive keeps no text of the input. The
+ocrmypdf plugin reports the pages that keep such text for that purpose, in a
+file beside the sidecar.
+
+The plugin relies on four contracts of the parent's parse method:
 
 * It calls the builder for each ocrmypdf run, the safe-fallback run
   included, so each run loads the PaddleOCR engine.
+* It calls ``extract_text`` with the sidecar file of the run that just
+  ended, in a scratch directory that no other document uses.
 * It takes the document text from the sidecar file when there is one, and
   ocrmypdf assembles that file from the text the engine writes per page.
 * Its exception handling decides which errors fail the consumption and
@@ -19,10 +29,12 @@ The plugin relies on three contracts of the parent's parse method:
 
 from __future__ import annotations
 
+import json
 import logging
 from pathlib import Path
 from typing import Any, Final
 
+from paperless.models import ModeChoices
 from paperless.parsers.tesseract import RasterisedDocumentParser
 from paperless.version import __version__ as _host_version
 
@@ -63,6 +75,12 @@ if _host_version[0] > _TESTED_MAJOR:
     )
 
 _OCRMYPDF_PLUGIN_MODULE: Final[str] = "paperless_paddleocr.ocrmypdf_plugin"
+
+_SKIP_MARKER: Final[str] = "[OCR skipped on page"
+
+
+def _mask_report_path(sidecar_file: Path) -> Path:
+    return sidecar_file.with_name(f"{sidecar_file.name}.mask.json")
 
 
 def _user_plugins(value: Any) -> list[Any]:
@@ -162,4 +180,49 @@ class PaperlessPaddleParser(RasterisedDocumentParser):
         args.setdefault("paddle_servers", self._servers)
         args.setdefault("paddle_timeout", self._timeout)
         args.setdefault("paddle_vl_mode", self._vl_mode)
+        # Set after the user arguments, so that the report lies where
+        # extract_text looks for it.
+        if self.settings.mode == ModeChoices.REDO:
+            report = _mask_report_path(sidecar_file)
+            # A report that an earlier run left at this path must not speak
+            # for this one, in which the hook can end without a report.
+            report.unlink(missing_ok=True)
+            args["paddle_mask_report"] = str(report)
         return args
+
+    def extract_text(self, sidecar_file: Path | None, pdf_file: Path) -> str | None:
+        # The parent reads no sidecar in redo mode, because a page with blanked
+        # text has only the rest of its text there.
+        if sidecar_file is not None and self.settings.mode == ModeChoices.REDO:
+            text = self._whole_sidecar(sidecar_file)
+            if text:
+                self.log.debug("Using text from sidecar file")
+                return text
+        return super().extract_text(sidecar_file, pdf_file)
+
+    def _whole_sidecar(self, sidecar_file: Path) -> str | None:
+        """The post-processed sidecar text when the archive holds no other text, else ``None``."""
+        try:
+            report = json.loads(_mask_report_path(sidecar_file).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        if report != {"masked": []} or not sidecar_file.is_file():
+            return None
+        try:
+            # paperless-ngx moved post_process_text to another module in 3.0.5
+            # and kept the name importable from the tesseract module. A release
+            # that drops the name fails this import, which costs the markdown
+            # content of redo mode. At the head of this module the same failure
+            # would cost the parser, because the registry passes it over.
+            from paperless.parsers.tesseract import (
+                post_process_text,
+                read_file_handle_unicode_errors,
+            )
+        except ImportError:
+            return None
+        text = read_file_handle_unicode_errors(sidecar_file)
+        # ocrmypdf writes the marker for a page that got no OCR. Such a page keeps
+        # its old text layer, which the report takes for stripped.
+        if _SKIP_MARKER in text:
+            return None
+        return post_process_text(text)

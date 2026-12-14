@@ -34,10 +34,12 @@ classifiers = [
 # the paddle-requirements*.txt files list the packages of that interpreter's
 # venv. numpy is listed because the deskew pass imports it in the paperless
 # interpreter, where ocrmypdf does not require it, and pillow is listed
-# because four engine modules import PIL.
+# because four engine modules import PIL. pikepdf is listed because the
+# validate hook of the ocrmypdf plugin opens the input PDF with it.
 dependencies = [
     "numpy>=1.26",
     "ocrmypdf>=17.4",
+    "pikepdf>=10",
     "pillow>=10",
 ]
 
