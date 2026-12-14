@@ -68,9 +68,9 @@ if not _BUILDER_HOOK_PRESENT:
 _TESTED_MAJOR: Final[int] = 3
 if _host_version[0] > _TESTED_MAJOR:
     logger.warning(
-        "paperless-ngx %s is newer than the versions paperless-paddleocr was tested with "
-        "(3.0 to 3.4).",
+        "paperless-ngx %s is newer than the major release %d that paperless-paddleocr was tested with.",
         ".".join(map(str, _host_version)),
+        _TESTED_MAJOR,
     )
 
 _OCRMYPDF_PLUGIN_MODULE: Final[str] = "paperless_paddleocr.ocrmypdf_plugin"

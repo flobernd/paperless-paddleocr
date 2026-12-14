@@ -16,7 +16,7 @@ paperless-ngx drives `ocrmypdf` as it does for its built-in parser, so the exist
 `PAPERLESS_OCR_ROTATE_PAGES`, …) keeps working, and archive PDFs remain PDF/A.
 
 > [!NOTE]
-> Tested with paperless-ngx 3.0 to 3.4. Requires 3.0 or later with the parser plugin system (the
+> Tested with paperless-ngx 3.0 and 3.6. Requires 3.0 or later with the parser plugin system (the
 > `paperless_ngx.parsers` entry-point group). On older releases the entry point is not discovered and the plugin is
 > silently inactive.
 
