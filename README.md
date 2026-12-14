@@ -453,15 +453,25 @@ Default: empty, so the markdown keeps each block.
 How to combine the passes when the server list holds several `ocr` entries. Each page goes to each server, in the
 order of the list:
 
-- `winner` (default): keep the page of the pass with the highest sum of word confidences, as a run with its server
-  alone writes it. More consistent for documents whose pages are single-script.
-- `merge`: NMS-merge the word boxes of all passes by confidence. With the two servers of the test run in
-  [Language handling](#language-handling), one with the models of the SDK and one with the Cyrillic model
-  `cyrillic_PP-OCRv5_mobile_rec`, `merge` lost two of five lines of a Russian page and one Russian line of a mixed
-  page, because a server whose model lacks a script gives the punctuation that it reads from a line of that script a
-  score as high as the other server gives the line. `merge` also doubled a word on the Latin page, whose third line read
-  `labore et et dolore`. `winner` read each page whole, because it kept the pass of the Cyrillic server on each page
-  with Russian, and that server read both scripts.
+- `winner` (default): keep the page of the pass with the highest score, as a run with its server alone writes it. The
+  score of a pass is the sum of the confidence of each word times the count of its letters and digits, so a word of
+  punctuation alone adds nothing to it. With the two OCR pipeline servers of the test run in
+  [Language handling](#language-handling), one with the models of the SDK and one with the Cyrillic recognition model
+  `cyrillic_PP-OCRv5_mobile_rec`, the plugin read four pages: a Latin, a Russian and a mixed page, and a page of Russian
+  lines with a date, an amount, a phone number and a Latin name. `winner` kept the pass of the server of the SDK on the
+  Latin page and that of the Cyrillic server on the three others. The stored content held each line of the Latin, the
+  Russian and the mixed page as written. On the page with numbers, the Cyrillic server read two `e` of the Latin name
+  as the Cyrillic letter `е`, and each other line read as written. The stored page is that of one pass, so a page reads
+  whole only where one server reads each script on it.
+- `merge`: NMS-merge the word boxes of all passes. A word with a letter or a digit goes before a word of punctuation
+  alone, and the confidence orders the words of each kind. In the same test run, the stored content held each line of
+  the Russian and the mixed page as written. A word that a server whose model lacks the script of a line reads as
+  letters of another script holds letters too, so it can win on its confidence. A word of that server that overlaps no
+  word of the other pass stays beside the words of the line: on the page with numbers, the first line read
+  `Счёт № No 2026-0412 от 0T 14.03.2026`, with the words `No` and `0T` of the server of the SDK beside `№` and `от`.
+  `merge` also doubled a word on two pages, `et` in the third line of the Latin page (`labore et et dolore`) and the `4`
+  of the amount on the page with numbers (`Сумма к оплате: 4 4 250,00 руб.`). The line of the Latin name on that page
+  held a second colon after `Получатель:` and the same two Cyrillic `е` as under `winner`.
 
 The setting has nothing to combine with one entry, and a `vl` entry is the only entry of its list.
 
@@ -543,8 +553,10 @@ server.
 
 In a test run with two OCR pipeline servers, one with the models of the SDK (recognition model `PP-OCRv6_medium_rec`)
 and one with the Cyrillic recognition model `cyrillic_PP-OCRv5_mobile_rec`, the Cyrillic model read the Latin lines as
-well, so the server with it read a Latin, a Russian and a mixed page whole on its own. The model of the SDK read a
-Russian line as its punctuation alone.
+well, so the server with it read a Latin, a Russian and a mixed page whole on its own. The model of the SDK read the
+Russian lines of the Russian and the mixed page as their punctuation alone. On a page of Russian lines with a date, an
+amount, a phone number and a Latin name, it also read digits, and it read some Cyrillic letters as Latin letters or
+digits that look like them, such as `0T` for `от`.
 
 The first code of `PAPERLESS_OCR_LANGUAGE` labels the page in the hOCR (its `lang`), as the hOCR of Tesseract does, and
 ocrmypdf selects the font of the text layer by that code. The plugin reports each listed code as supported, so the
