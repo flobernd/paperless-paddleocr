@@ -172,6 +172,10 @@ image runs nothing from it unless the folder and its top-level entries belong to
 does not look inside `paperless-paddleocr/`, and the script installs the files there as root, so only root should be
 able to write them.
 
+A script that fails, as `setup.sh` does without an artifact, does not stop the container: paperless-ngx then runs
+without the plugin and gives each document to its built-in parser, so check the log of the container for the line with
+`bootstrap complete` that the script prints at the end of a run that passed.
+
 The script skips the install when the plugin is installed, so a restart of the same container installs nothing. A
 recreated container, for example after an image pull, a change to the compose file, or `docker compose down` and `up`,
 starts with an empty writable layer, and the script installs the artifact again.
