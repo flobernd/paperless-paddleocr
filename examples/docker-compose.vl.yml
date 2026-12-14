@@ -17,6 +17,7 @@
 # Required `.env` keys alongside this file:
 #   PAPERLESS_DB_USER=<db-user>
 #   PAPERLESS_DB_PASSWORD=<strong-db-password>
+#   PAPERLESS_SECRET_KEY=<long-random-secret>
 # Optional:
 #   PLUGIN_REF=<release tag>   # for reproducible builds (default master)
 #   PAPERLESS_TAG=<tag>        # paperless-ngx base image (default latest)
@@ -55,6 +56,7 @@ services:
       PAPERLESS_DBHOST: paperless-db
       PAPERLESS_DBUSER: ${PAPERLESS_DB_USER:?missing PAPERLESS_DB_USER in .env}
       PAPERLESS_DBPASS: ${PAPERLESS_DB_PASSWORD:?missing PAPERLESS_DB_PASSWORD in .env}
+      PAPERLESS_SECRET_KEY: ${PAPERLESS_SECRET_KEY:?missing PAPERLESS_SECRET_KEY in .env}
       PAPERLESS_PADDLEOCR_SERVERS: http://paddleocr-vl-api:8080/layout-parsing
 
   paddleocr-vl-api:
