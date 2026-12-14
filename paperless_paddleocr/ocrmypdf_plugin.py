@@ -4,10 +4,10 @@ This module is the one loaded by ``ocrmypdf.ocr(plugins=[…])`` when the
 paperless parser in :mod:`paperless_paddleocr.parser` invokes ocrmypdf. Its
 :func:`add_options`, :func:`check_options` and :func:`get_ocr_engine`
 hookimpls register the ``--paddle-content-format`` /
-``--paddle-layout-max-new-tokens`` / ``--paddle-multi-lang-strategy`` /
-``--paddle-servers`` / ``--paddle-spotting-max-new-tokens`` /
-``--paddle-timeout`` / ``--paddle-vl-mode`` options of the ocrmypdf command
-line and bind the engine,
+``--paddle-layout-max-new-tokens`` / ``--paddle-markdown-ignore-labels`` /
+``--paddle-multi-lang-strategy`` / ``--paddle-servers`` /
+``--paddle-spotting-max-new-tokens`` / ``--paddle-timeout`` /
+``--paddle-vl-mode`` options of the ocrmypdf command line and bind the engine,
 :class:`paperless_paddleocr.paddle_engine.PaddleOCREngine`, a client of the
 PaddleOCR servers of the server list. That one class also runs the passes of
 several ``ocr`` servers, and :mod:`paperless_paddleocr.paddle_engine.merge`
@@ -146,6 +146,18 @@ def add_options(parser: Any) -> None:
         ),
     )
     paddle.add_argument(
+        "--paddle-markdown-ignore-labels",
+        default="",
+        dest="paddle_markdown_ignore_labels",
+        metavar="LIST",
+        help=(
+            "Comma-separated list of the block labels that the markdown of a "
+            "layout answer leaves out, such as 'header,footer'. The list "
+            "overrides markdown_ignore_labels of the pipeline file of the vl "
+            "server (default: empty, which keeps each block)."
+        ),
+    )
+    paddle.add_argument(
         "--paddle-timeout",
         type=int,
         default=DEFAULT_TIMEOUT_SECONDS,
@@ -200,6 +212,17 @@ def check_options(options: Any) -> None:
             "in PAPERLESS_OCR_USER_ARGS as well."
         )
     servers.parse_servers(server_list)
+
+    # A JSON array in PAPERLESS_OCR_USER_ARGS would fail the split of the engine
+    # with an AttributeError that names no setting.
+    labels = getattr(options, "paddle_markdown_ignore_labels", "")
+    if not isinstance(labels, str):
+        raise ValueError(
+            "PAPERLESS_PADDLEOCR_MARKDOWN_IGNORE_LABELS (option "
+            f"paddle_markdown_ignore_labels) holds a {type(labels).__name__}. "
+            "Write the labels as one string of comma-separated labels, "
+            "in PAPERLESS_OCR_USER_ARGS as well."
+        )
 
 
 def _form_xobjects(holder: Any, seen: set[tuple[int, int]]) -> Iterator[Any]:

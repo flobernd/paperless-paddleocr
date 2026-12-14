@@ -102,6 +102,20 @@ def test_token_limits_reach_the_body_of_their_request(tmp_path, stub):
     assert sent == [(None, 6000), ("spotting", 12000)]
 
 
+def test_markdown_ignore_labels_reach_the_layout_body_as_a_list(tmp_path, stub):
+    _generate(
+        tmp_path,
+        stub.url("/layout-parsing"),
+        width=SAVED_WIDTH,
+        height=SAVED_HEIGHT,
+        paddle_vl_mode="layout",
+        paddle_markdown_ignore_labels="header, footer",
+    )
+
+    [received] = stub.received
+    assert received.body["markdownIgnoreLabels"] == ["header", "footer"]
+
+
 def test_layout_page_keeps_the_order_of_the_block_list(tmp_path, stub):
     stub.answers["layout"] = vl_answer(_LOWER_THEN_UPPER)
 

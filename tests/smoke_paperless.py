@@ -157,6 +157,7 @@ def check_parser_contract() -> None:
             "PAPERLESS_PADDLEOCR_AUTH_HEADER": "X-Token: smoke-secret",
             "PAPERLESS_PADDLEOCR_CONTENT_FORMAT": "markdown",
             "PAPERLESS_PADDLEOCR_LAYOUT_MAX_NEW_TOKENS": "6000",
+            "PAPERLESS_PADDLEOCR_MARKDOWN_IGNORE_LABELS": "header, footer",
             "PAPERLESS_PADDLEOCR_MULTI_LANG_STRATEGY": "merge",
             "PAPERLESS_PADDLEOCR_SERVERS": servers,
             "PAPERLESS_PADDLEOCR_SPOTTING_MAX_NEW_TOKENS": "12000",
@@ -168,6 +169,7 @@ def check_parser_contract() -> None:
         _expect(args, "plugins", [module])
         _expect(args, "paddle_content_format", "markdown")
         _expect(args, "paddle_layout_max_new_tokens", 6000)
+        _expect(args, "paddle_markdown_ignore_labels", "header, footer")
         _expect(args, "paddle_multi_lang_strategy", "merge")
         _expect(args, "paddle_servers", servers)
         _expect(args, "paddle_spotting_max_new_tokens", 12000)

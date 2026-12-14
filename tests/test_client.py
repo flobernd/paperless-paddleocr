@@ -16,7 +16,7 @@ from paperless_paddleocr.paddle_engine.servers import Server
 AUTH_HEADER = "PAPERLESS_PADDLEOCR_AUTH_HEADER"
 IMAGE = b"page image"
 
-default_layout_result = partial(layout_result, max_new_tokens=4096)
+default_layout_result = partial(layout_result, max_new_tokens=4096, ignore_labels=[])
 
 
 def test_ocr_request_goes_in_the_triton_envelope(stub):

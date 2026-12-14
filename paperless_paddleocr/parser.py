@@ -5,9 +5,10 @@ overrides ``construct_ocrmypdf_parameters`` and ``extract_text``, so each
 paperless-ngx version keeps its own parse flow, image handling, PDF/A
 conversion and ``OCR_MODE`` semantics. The first override adds this package's
 ocrmypdf plugin and passes the ``paddle_content_format``,
-``paddle_layout_max_new_tokens``, ``paddle_multi_lang_strategy``,
-``paddle_servers``, ``paddle_spotting_max_new_tokens``, ``paddle_timeout`` and
-``paddle_vl_mode`` options.
+``paddle_layout_max_new_tokens``, ``paddle_markdown_ignore_labels``,
+``paddle_multi_lang_strategy``, ``paddle_servers``,
+``paddle_spotting_max_new_tokens``, ``paddle_timeout`` and ``paddle_vl_mode``
+options.
 
 In redo mode the parent takes the document text from the archive, because
 ocrmypdf blanks the visible text of a page before the engine reads it. The
@@ -131,6 +132,7 @@ class PaperlessPaddleParser(RasterisedDocumentParser):
         self._layout_max_new_tokens: int = env_int(
             "PAPERLESS_PADDLEOCR_LAYOUT_MAX_NEW_TOKENS", DEFAULT_LAYOUT_MAX_NEW_TOKENS
         )
+        self._markdown_ignore_labels: str = env_str("PAPERLESS_PADDLEOCR_MARKDOWN_IGNORE_LABELS")
         self._servers: str = env_str("PAPERLESS_PADDLEOCR_SERVERS")
         self._spotting_max_new_tokens: int = env_int(
             "PAPERLESS_PADDLEOCR_SPOTTING_MAX_NEW_TOKENS", DEFAULT_SPOTTING_MAX_NEW_TOKENS
@@ -171,6 +173,7 @@ class PaperlessPaddleParser(RasterisedDocumentParser):
         for option, value in self._choices.items():
             args.setdefault(option, value)
         args.setdefault("paddle_layout_max_new_tokens", self._layout_max_new_tokens)
+        args.setdefault("paddle_markdown_ignore_labels", self._markdown_ignore_labels)
         args.setdefault("paddle_servers", self._servers)
         args.setdefault("paddle_spotting_max_new_tokens", self._spotting_max_new_tokens)
         args.setdefault("paddle_timeout", self._timeout)

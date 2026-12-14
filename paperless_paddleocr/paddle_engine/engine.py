@@ -45,14 +45,20 @@ def _page_of(
     spotting_tokens = getattr(
         options, "paddle_spotting_max_new_tokens", DEFAULT_SPOTTING_MAX_NEW_TOKENS
     )
+    labels = getattr(options, "paddle_markdown_ignore_labels", "").split(",")
+    ignore_labels = [label.strip() for label in labels if label.strip()]
     mode = getattr(options, "paddle_vl_mode", DEFAULT_VL_MODE)
     if mode == "layout":
-        layout = client.layout_result(server, image, timeout, max_new_tokens=layout_tokens)
+        layout = client.layout_result(
+            server, image, timeout, max_new_tokens=layout_tokens, ignore_labels=ignore_labels
+        )
         return vl_page.layout_page(layout, width, height, lang)
     if mode == "spotting":
         spotting = client.spotting_result(server, image, timeout, max_new_tokens=spotting_tokens)
         return vl_page.spotting_page(spotting, width, height, lang)
-    layout = client.layout_result(server, image, timeout, max_new_tokens=layout_tokens)
+    layout = client.layout_result(
+        server, image, timeout, max_new_tokens=layout_tokens, ignore_labels=ignore_labels
+    )
     spotting = client.spotting_result(server, image, timeout, max_new_tokens=spotting_tokens)
     return vl_page.combined_page(layout, spotting, width, height, lang)
 

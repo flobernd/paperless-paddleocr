@@ -28,15 +28,24 @@ def ocr_result(server: Server, image: bytes, timeout: float) -> dict[str, Any]:
 
 
 def layout_result(
-    server: Server, image: bytes, timeout: float, *, max_new_tokens: int
+    server: Server,
+    image: bytes,
+    timeout: float,
+    *,
+    max_new_tokens: int,
+    ignore_labels: list[str],
 ) -> dict[str, Any]:
-    """layoutParsingResults[0] of a layout request: its prunedResult and its markdown."""
+    """layoutParsingResults[0] of a layout request: its prunedResult and its markdown.
+
+    ``ignore_labels`` replaces ``markdown_ignore_labels`` of the pipeline file of
+    the server, so the empty list keeps each block in the markdown.
+    """
     body = _body(
         image,
         {
             "prettifyMarkdown": False,
             "returnMarkdownImages": False,
-            "markdownIgnoreLabels": [],
+            "markdownIgnoreLabels": ignore_labels,
             "maxNewTokens": max_new_tokens,
         },
     )
