@@ -1,6 +1,6 @@
 """Unit tests for paddle_engine.layout line and column reconstruction.
 
-Test items are bare ``BBox`` tuples; the identity ``_box`` adapter keeps
+Test items are bare ``BBox`` tuples, and the identity ``_box`` adapter keeps
 the cases readable.
 """
 
@@ -54,12 +54,12 @@ def test_group_into_lines_two_separate_lines_ordered():
 
 def test_group_into_lines_mixed_font_sizes_share_one_line():
     normal = (0, 10, 40, 30)  # height 20, bottom 30
-    tall = (50, 0, 90, 30)  # height 30, bottom 30 -- same baseline
+    tall = (50, 0, 90, 30)  # height 30, bottom 30, the same baseline
     assert group_into_lines([normal, tall], bbox_of=_box) == [[normal, tall]]
 
 
 def test_group_into_lines_merges_a_jitter_split_line():
-    # the greedy overlap pass splits these; the merge pass recombines them
+    # the greedy overlap pass splits these, and the merge pass recombines them
     left = (0, 10, 40, 30)  # baseline 30
     right = (50, 18, 90, 38)  # baseline 38, overlaps too little to join
     assert group_into_lines([left, right], bbox_of=_box) == [[left, right]]
@@ -74,7 +74,7 @@ def test_group_into_lines_handles_a_slightly_rotated_page():
 def test_group_into_lines_assigns_boundary_word_by_baseline():
     top = [(0, 0, 50, 20), (60, 0, 110, 20), (120, 0, 170, 20)]
     bottom = [(0, 21, 50, 41), (60, 21, 110, 41)]
-    # a tall word straddling both bands; its bottom (41) is the lower baseline
+    # a tall word straddling both bands, whose bottom (41) is the lower baseline
     straddler = (120, 12, 170, 41)
     lines = group_into_lines(top + bottom + [straddler], bbox_of=_box)
     assert lines == [top, [*bottom, straddler]]
@@ -82,8 +82,8 @@ def test_group_into_lines_assigns_boundary_word_by_baseline():
 
 def test_group_into_lines_word_with_no_overlap_starts_its_own_row():
     # A tall first row and a small word far below it. The small word overlaps
-    # nothing, but its height (20) is under OVERLAP_TOLERANCE * 60, so the
-    # buggy zero-overlap path glued it into the first row.
+    # nothing, but its height (20) is under OVERLAP_TOLERANCE * 60, so a row
+    # test without the overlap check glues the small word into the first row.
     title = (0, 0, 200, 60)
     page_number = (0, 200, 20, 220)
     assert group_into_lines([title, page_number], bbox_of=_box) == [[title], [page_number]]
@@ -92,8 +92,8 @@ def test_group_into_lines_word_with_no_overlap_starts_its_own_row():
 def test_skewed_line_reads_after_a_short_line_sitting_above_it():
     # A gently sloped line in a right-hand column plus a short word fully
     # above it. The sloped row's baseline extrapolated to x=0 (about 98) is
-    # smaller than the short row's local baseline (110), so intercept
-    # ordering read the sloped line first even though it sits below.
+    # smaller than the short row's local baseline (110), so an order by the
+    # intercept reads the sloped line first even though it sits below.
     line_a = [(1550, 110, 1650, 130), (1950, 118, 2050, 138), (2350, 126, 2450, 146)]
     word_b = (1550, 90, 1650, 110)
     lines = group_into_lines([*line_a, word_b], bbox_of=_box)
@@ -146,8 +146,8 @@ def test_reading_blocks_tolerates_a_gutter_straddling_row_inside_a_band():
     straddler_row = [(0, 120, 160, 140), (150, 120, 250, 140), (240, 120, 400, 140)]
     more, _, _ = _two_col_rows(4, y_start=150)
     blocks = reading_blocks(items + straddler_row + more, bbox_of=_box)
-    # One left block and one right block; the straddling middle word joins a
-    # column by its x-centre, same policy as the old page-global algorithm.
+    # One left block and one right block. The straddling middle word joins a
+    # column by its x-centre.
     assert len(blocks) == 2
     flat = [w for block in blocks for line in block for w in line]
     assert set(flat) == set(items + straddler_row + more)

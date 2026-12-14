@@ -48,8 +48,8 @@ def test_straight_page_reports_zero(tmp_path):
 
 
 def test_angle_beyond_search_range_is_treated_as_not_skew(tmp_path):
-    # A true angle just outside the range peaks at the search boundary; the
-    # estimator must report 0 rather than rotating by the clamped amount.
+    # A true angle just outside the range peaks at the search boundary. The
+    # estimator must report 0 rather than rotate by the clamped amount.
     assert estimate_skew(_bars_image(tmp_path, 6.0)) == 0.0
 
 

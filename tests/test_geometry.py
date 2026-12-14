@@ -9,7 +9,7 @@ from paperless_paddleocr.paddle_engine.geometry import (
 
 
 def test_poly_to_bbox_skewed_quad_uses_min_max_envelope():
-    # both edges tilt; the envelope is the outermost corner on each side
+    # both edges tilt, and the envelope is the outermost corner on each side
     poly = [[10, 22], [110, 18], [112, 58], [8, 62]]
     assert poly_to_bbox(poly) == (8, 18, 112, 62)
 
