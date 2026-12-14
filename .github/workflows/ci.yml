@@ -65,7 +65,7 @@ jobs:
       - name: Install mypy and typed runtime deps
         run: |
           python -m pip install --upgrade pip mypy
-          python -m pip install "ocrmypdf>=17.4" pillow numpy
+          python -m pip install "numpy>=1.26" "ocrmypdf>=17.4" "pikepdf>=10" "pillow>=10"
 
       # reviewdog/action-mypy was deleted; reviewdog/action-setup installs the
       # reviewdog CLI, which parses mypy's column output into PR annotations.
@@ -98,7 +98,7 @@ jobs:
       - name: Install ruff, mypy and typed runtime deps
         run: |
           python -m pip install --upgrade pip ruff mypy
-          python -m pip install "ocrmypdf>=17.4" pillow numpy
+          python -m pip install "numpy>=1.26" "ocrmypdf>=17.4" "pikepdf>=10" "pillow>=10"
 
       # Mirrors the reviewdog `ruff`/`mypy` jobs (which only annotate PRs)
       # so a direct push to master is gated too. Also gates `ruff format`,
@@ -128,10 +128,9 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      # The package runs paddle in a worker venv and declares no paddle
-      # dependency, so the job installs it with the dependencies of
-      # pyproject.toml. An import that neither pyproject.toml nor one of its
-      # dependencies provides then fails the tests.
+      # The job installs the package with the dependencies of pyproject.toml,
+      # so an import that neither pyproject.toml nor one of its dependencies
+      # provides fails the tests.
       - name: Install runtime + test deps
         run: |
           python -m pip install --upgrade pip

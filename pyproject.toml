@@ -28,14 +28,12 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Image Recognition",
     "Topic :: Text Processing :: Linguistic",
 ]
-# The plugin does not depend on PaddlePaddle or PaddleOCR. The paperless-ngx
-# 3.1 and later images run Python 3.14, which PaddlePaddle does not support,
-# so the plugin runs both in a worker process under a second interpreter, and
-# the paddle-requirements*.txt files list the packages of that interpreter's
-# venv. numpy is listed because the deskew pass imports it in the paperless
-# interpreter, where ocrmypdf does not require it, and pillow is listed
-# because four engine modules import PIL. pikepdf is listed because the
-# validate hook of the ocrmypdf plugin opens the input PDF with it.
+# The paperless-ngx image holds each of these, so an install into it adds the
+# plugin alone. ocrmypdf runs the engine as a plugin, and its renderer writes
+# the text layer of a page. numpy is listed because the deskew pass imports
+# it, and ocrmypdf does not require it. pikepdf is listed because the
+# validate hook of the ocrmypdf plugin opens the input PDF with it, and
+# pillow because three engine modules import PIL.
 dependencies = [
     "numpy>=1.26",
     "ocrmypdf>=17.4",
