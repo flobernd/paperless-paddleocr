@@ -363,11 +363,11 @@ With `markdown`, a page that a PaddleOCR-VL server read in the mode `combined` o
 layout answer. A page of the OCR pipeline, a page in the mode `spotting`, and a page whose layout answer holds no
 markdown store their plain text.
 
-A table stays the HTML that the server wrote, such as `<table><tr><td>…`. The markdown keeps the header, the footer,
-the page number, the footnotes and the aside text of a page, as the plain text does: the request sends
-`markdownIgnoreLabels: []`, which overrides the `markdown_ignore_labels` of the pipeline file of the server. The plugin
-removes the link `![](imgs/…)` that the server writes for an image block, because it requests no image. The content of
-each page ends with a blank line, so the next page starts a paragraph of its own.
+With `markdown`, a table stays the HTML that the server wrote, such as `<table><tr><td>…`. The markdown keeps the
+header, the footer, the page number, the footnotes and the aside text of a page, as the plain text does: the request
+sends `markdownIgnoreLabels: []`, which overrides the `markdown_ignore_labels` of the pipeline file of the server. The
+plugin removes the link `![](imgs/…)` that the server writes for an image block, because it requests no image. The
+content of each page ends with a blank line, so the next page starts a paragraph of its own.
 
 > [!NOTE]
 > The OCR mode of paperless-ngx decides whether paperless-ngx stores the content of the plugin, with the markdown of
