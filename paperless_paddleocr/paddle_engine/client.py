@@ -1,0 +1,163 @@
+"""The requests to the two kinds of PaddleOCR server, and the translation of their failures."""
+
+from __future__ import annotations
+
+import base64
+import http.client
+import json
+from typing import Any
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from paperless_paddleocr.env import env_str
+from paperless_paddleocr.paddle_engine.servers import Server
+
+_AUTH_HEADER = "PAPERLESS_PADDLEOCR_AUTH_HEADER"
+_SERVERS = "PAPERLESS_PADDLEOCR_SERVERS"
+_TIMEOUT = "PAPERLESS_PADDLEOCR_TIMEOUT"
+
+
+class ServerError(RuntimeError):
+    """A request to a PaddleOCR server failed. The text names the URL of the server."""
+
+
+def ocr_result(server: Server, image: bytes, timeout: float) -> dict[str, Any]:
+    """The prunedResult of the OCR pipeline for one page image."""
+    body = _body(image, {"returnWordBox": True, "useTextlineOrientation": False})
+    return _post(server, body, timeout, ("result", "ocrResults", 0, "prunedResult"))
+
+
+def layout_result(server: Server, image: bytes, timeout: float) -> dict[str, Any]:
+    """layoutParsingResults[0] of a layout request: its prunedResult and its markdown."""
+    body = _body(
+        image,
+        {"prettifyMarkdown": False, "returnMarkdownImages": False, "markdownIgnoreLabels": []},
+    )
+    return _post(server, body, timeout, ("result", "layoutParsingResults", 0))
+
+
+def spotting_result(server: Server, image: bytes, timeout: float) -> dict[str, Any]:
+    """layoutParsingResults[0] of a spotting request."""
+    body = _body(
+        image,
+        {
+            "prettifyMarkdown": False,
+            "returnMarkdownImages": False,
+            "useLayoutDetection": False,
+            "promptLabel": "spotting",
+        },
+    )
+    return _post(server, body, timeout, ("result", "layoutParsingResults", 0))
+
+
+def _body(image: bytes, fields: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "file": base64.b64encode(image).decode("ascii"),
+        "fileType": 1,
+        "useDocOrientationClassify": False,
+        "useDocUnwarping": False,
+        "visualize": False,
+        **fields,
+    }
+
+
+def _post(
+    server: Server, body: dict[str, Any], timeout: float, page: tuple[str | int, ...]
+) -> dict[str, Any]:
+    # Read before the try below, which would take the ValueError of a malformed
+    # value for a failed request.
+    header = _auth_header()
+    if server.kind == "ocr":
+        body = {
+            "inputs": [
+                {"name": "input", "shape": [1, 1], "datatype": "BYTES", "data": [json.dumps(body)]}
+            ],
+            "outputs": [{"name": "output"}],
+        }
+    try:
+        request = Request(
+            server.url,
+            data=json.dumps(body).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        if header is not None:
+            # urllib hands each header of add_header to the target of a redirect, on
+            # another host as well, and an authenticating proxy can redirect a request
+            # without a valid login to a login host that the server list does not name.
+            request.add_unredirected_header(*header)
+        with urlopen(request, timeout=timeout) as response:
+            raw = response.read()
+    except HTTPError as error:
+        raise ServerError(
+            f"The PaddleOCR server at {server.url} answered with HTTP {error.code}"
+            f"{_error_message(error)}."
+        ) from error
+    except (OSError, http.client.HTTPException, ValueError) as error:
+        cause = getattr(error, "reason", error)
+        if isinstance(cause, TimeoutError):
+            raise ServerError(
+                f"The PaddleOCR server at {server.url} sent no data for {timeout:g} s. "
+                f"Raise {_TIMEOUT} for a server that needs longer."
+            ) from error
+        if isinstance(cause, http.client.BadStatusLine):
+            # The text of a BadStatusLine is the raw line of the peer, line ends
+            # included, and repr escapes them.
+            cause = repr(cause)
+        raise ServerError(
+            f"The request to the PaddleOCR server at {server.url} failed ({cause})."
+        ) from error
+    return _read_answer(server, raw, page)
+
+
+def _auth_header() -> tuple[str, str] | None:
+    value = env_str(_AUTH_HEADER)
+    if not value:
+        return None
+    name, colon, content = value.partition(":")
+    # The message leaves the value out, because it reaches the log. http.client would
+    # quote a value with a line break in an error of its own.
+    if not colon or not name.strip() or not content.strip() or "\r" in value or "\n" in value:
+        raise ValueError(
+            f"{_AUTH_HEADER} has to hold one header as 'Name: value' on one line, with a "
+            "name and a value. Its value is left out of this message."
+        )
+    return name.strip(), content.strip()
+
+
+def _error_message(error: HTTPError) -> str:
+    try:
+        body = json.loads(error.read())
+    except ValueError:
+        return ""
+    message = body.get("errorMsg") if isinstance(body, dict) else None
+    return f": {message}" if isinstance(message, str) else ""
+
+
+def _read_answer(server: Server, raw: bytes, page: tuple[str | int, ...]) -> dict[str, Any]:
+    try:
+        answer = json.loads(raw)
+        if server.kind == "ocr":
+            answer = json.loads(answer["outputs"][0]["data"][0])
+        code = answer["errorCode"]
+    except (KeyError, IndexError, TypeError, ValueError) as error:
+        raise ServerError(_unexpected_answer(server)) from error
+    if code != 0:
+        raise ServerError(
+            f"The PaddleOCR server at {server.url} answered with errorCode {code}: "
+            f"{answer.get('errorMsg', '')}"
+        )
+    result = answer
+    try:
+        for key in page:
+            result = result[key]
+    except (KeyError, IndexError, TypeError) as error:
+        raise ServerError(_unexpected_answer(server)) from error
+    return result
+
+
+def _unexpected_answer(server: Server) -> str:
+    return (
+        f"The server at {server.url} gave no answer of a PaddleOCR server of the kind "
+        f"{server.kind}. Check the entry of {_SERVERS} for this server: its kind and its URL."
+    )
