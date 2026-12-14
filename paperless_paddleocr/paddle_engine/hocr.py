@@ -14,7 +14,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from paperless_paddleocr.languages import to_hocr_lang
 from paperless_paddleocr.paddle_engine.geometry import BBox, estimate_word_boxes
 from paperless_paddleocr.paddle_engine.layout import fit_hocr_baseline, reading_blocks
 
@@ -65,7 +64,7 @@ class Page:
 
     width: int
     height: int
-    lang: str  # PaddleOCR code; normalised to BCP-47 on serialise
+    lang: str  # code of the language setting, such as deu, by which ocrmypdf picks the font
     ocr_system: str
     blocks: list[Block] = field(default_factory=list)
 
@@ -141,10 +140,12 @@ def _baseline(line: Line, left: int, bottom: int) -> str:
 def render_hocr(page: Page) -> str:
     """Serialise a :class:`Page` to an hOCR/XHTML string.
 
-    The language is normalised to a BCP-47 subtag and attribute-escaped so
-    an unexpected engine code can never break out of ``lang="…"``.
+    The language is the code of the language setting as the page holds it,
+    the code that the hOCR of Tesseract carries, because ocrmypdf selects the
+    font of the text layer by that code. It is attribute-escaped, so no code
+    of the setting can break out of ``lang="…"``.
     """
-    lang = _attr(to_hocr_lang(page.lang))
+    lang = _attr(page.lang)
     out: list[str] = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN"',

@@ -11,34 +11,33 @@ from __future__ import annotations
 import types
 
 from PIL import Image
+from stub_paddleocr import ocr_answer
 
-from paperless_paddleocr.paddle_engine import PaddleOCREngine, classic
-from paperless_paddleocr.paddle_engine.hocr import Word
-from paperless_paddleocr.paddle_engine.layout import reading_blocks
-from paperless_paddleocr.paddle_engine.merge import _merged_page
+from paperless_paddleocr.paddle_engine import PaddleOCREngine
 
 
 def _tiny_png(path):
     Image.new("RGB", (120, 40), "white").save(path, dpi=(300, 300))
 
 
-def test_generate_pdf_renders_a_textonly_pdf(tmp_path, monkeypatch):
+def test_generate_pdf_renders_a_textonly_pdf(tmp_path, stub):
     img = tmp_path / "page.png"
     _tiny_png(img)
     out_pdf = tmp_path / "out.pdf"
     out_text = tmp_path / "out.txt"
+    stub.answers["ocr"] = ocr_answer(
+        {
+            "rec_texts": ["hallo welt"],
+            "rec_scores": [0.95],
+            "rec_polys": [[[4, 4], [110, 4], [110, 30], [4, 30]]],
+            "text_word": [["hallo", " ", "welt"]],
+            "text_word_boxes": [[[4, 4, 54, 30], [54, 4, 60, 30], [60, 4, 110, 30]]],
+        }
+    )
 
-    def fake_build_page(input_file, options):
-        words = [
-            Word("hallo", (4, 4, 54, 30), 95),
-            Word("welt", (60, 4, 110, 30), 93),
-        ]
-        blocks = reading_blocks(words, bbox_of=lambda w: w.box)
-        return _merged_page(blocks, 120, 40, hocr_lang="german")
-
-    monkeypatch.setattr(classic, "build_page", fake_build_page)
-
-    options = types.SimpleNamespace(languages=["german"], paddle_engine="classic-cpu")
+    options = types.SimpleNamespace(
+        paddle_servers=stub.url("/v2/models/ocr/infer"), paddle_timeout=5, languages=["deu"]
+    )
 
     # Call exactly as ocrmypdf's textonly-pdf pipeline does: on the instance.
     engine = PaddleOCREngine()

@@ -1,9 +1,8 @@
-"""Regression tests for Finding 14: consistent, safe hOCR ``lang``.
+"""The language code in the hOCR, and the map of PaddleOCR codes to BCP-47 subtags.
 
-The single-language path (``paddle_engine``) and the merged multi-language
-path (``paddle_engine.merge._merged_page``) must emit an *identical*,
-standards-valid ``lang`` attribute for the same input language, and a
-hostile language token must never break out of the attribute (Finding 11).
+The hOCR carries the language code of the page as it stands, and a hostile
+token must never break out of the ``lang`` attribute. ``to_hocr_lang`` maps a
+PaddleOCR code to a BCP-47 subtag.
 """
 
 from __future__ import annotations
@@ -50,24 +49,12 @@ def _pars(hocr_path):
     return tree.findall('.//{*}p[@class="ocr_par"]')
 
 
-def test_merged_hocr_normalises_paddle_code_to_bcp47(tmp_path):
-    out = tmp_path / "merged.hocr"
-    words = [Word("hallo", (0, 0, 10, 10), 90), Word("welt", (12, 0, 22, 10), 88)]
-
-    # Callers pass a PaddleOCR code ("german"), and the output must be BCP-47 "de".
-    _write_merged(out, words, 100, 100, hocr_lang="german")
-
-    pars = _pars(out)
-    assert pars, "expected at least one ocr_par"
-    assert {p.get("lang") for p in pars} == {"de"}
-
-
 def test_merged_hocr_neutralises_attribute_injection(tmp_path):
     out = tmp_path / "evil.hocr"
     words = [Word("x", (0, 0, 5, 5), 50)]
 
-    # A hostile token must not break out of lang="…": normalisation maps the
-    # unknown value to "und" and escaping is applied belt-and-suspenders.
+    # A hostile token must not break out of lang="…": the escaping keeps it
+    # inside the attribute, where it reads back as itself.
     _write_merged(
         out,
         words,
@@ -80,5 +67,4 @@ def test_merged_hocr_neutralises_attribute_injection(tmp_path):
     assert 'onload="alert(1)"' not in raw
 
     pars = _pars(out)
-    assert pars
-    assert {p.get("lang") for p in pars} == {"und"}
+    assert {p.get("lang") for p in pars} == {'en" onload="alert(1)'}
