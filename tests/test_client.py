@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import socket
 from functools import partial
 
 import pytest
@@ -100,6 +101,20 @@ def test_http_error_status_keeps_the_message_of_its_body(stub):
     # The port of the URL can hold the digits 503 as well.
     assert "503" in str(failed.value).replace(url, "")
     assert "busy" in str(failed.value)
+
+
+def test_refused_connection_names_the_server_list_setting():
+    # The kernel refuses each connection to a port that a socket holds without listening,
+    # and the open socket keeps another process from taking the port during the call.
+    with socket.socket() as bound:
+        bound.bind(("127.0.0.1", 0))
+        url = f"http://127.0.0.1:{bound.getsockname()[1]}/v2/models/ocr/infer"
+
+        with pytest.raises(ServerError) as failed:
+            ocr_result(Server("ocr", url), IMAGE, 5)
+
+    assert url in str(failed.value)
+    assert "PAPERLESS_PADDLEOCR_SERVERS" in str(failed.value)
 
 
 @pytest.mark.parametrize("body_wait", [0.0, 2.0], ids=["cut-off", "past-the-timeout"])

@@ -108,14 +108,16 @@ def _post(
         if isinstance(cause, TimeoutError):
             raise ServerError(
                 f"The PaddleOCR server at {server.url} sent no data for {timeout:g} s. "
-                f"Raise {_TIMEOUT} for a server that needs longer."
+                f"Raise {_TIMEOUT} for a server that needs longer, or check that the server "
+                f"runs and that {_SERVERS} names its URL."
             ) from error
         if isinstance(cause, http.client.BadStatusLine):
             # The text of a BadStatusLine is the raw line of the peer, line ends
             # included, and repr escapes them.
             cause = repr(cause)
         raise ServerError(
-            f"The request to the PaddleOCR server at {server.url} failed ({cause})."
+            f"The request to the PaddleOCR server at {server.url} failed ({cause}). "
+            f"Check that the server runs and that {_SERVERS} names its URL."
         ) from error
     return _read_answer(server, raw, page)
 

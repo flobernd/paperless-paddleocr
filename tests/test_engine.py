@@ -219,7 +219,7 @@ def test_page_without_markdown_stores_its_plain_text(
 def test_timeout_option_limits_the_wait_for_a_server(tmp_path, stub):
     stub.delay = 2.0
 
-    with pytest.raises(ServerError, match="PAPERLESS_PADDLEOCR_TIMEOUT"):
+    with pytest.raises(ServerError) as failed:
         _generate(
             tmp_path,
             stub.url("/v2/models/ocr/infer"),
@@ -227,6 +227,9 @@ def test_timeout_option_limits_the_wait_for_a_server(tmp_path, stub):
             height=SAVED_HEIGHT,
             paddle_timeout=1,
         )
+
+    assert "PAPERLESS_PADDLEOCR_TIMEOUT" in str(failed.value)
+    assert "PAPERLESS_PADDLEOCR_SERVERS" in str(failed.value)
 
 
 def test_hocr_carries_the_first_language_code(tmp_path, stub, make_stub):

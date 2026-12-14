@@ -81,8 +81,8 @@ URL needs the explicit kind of the entry in the server list.
 ### The first start
 
 The plugin checks no server before the first page and sends no failed request again. A document that paperless-ngx
-consumes while its server is not up fails with an error that names the URL of the server, and it has to be processed
-again.
+consumes while its server is not up fails with an error that names the URL of the server and
+[`PAPERLESS_PADDLEOCR_SERVERS`](#paperless_paddleocr_servers), and it has to be processed again.
 
 **PaddleOCR-VL.** In a test run, the image of the model server (`paddleocr-genai-vllm-server`, tag
 `paddleocr3.8-nvidia-gpu-vllm0.19.0`) was a download of 9.7 GB and took 32.8 GB on disk, and the API image for SM120
