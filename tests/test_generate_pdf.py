@@ -1,9 +1,7 @@
-"""Regression test for ``generate_pdf`` after the ocrmypdf>=17 rewrite.
+"""Tests of ``generate_pdf`` through the hOCR parser and the PDF renderer of ocrmypdf.
 
-``generate_pdf`` parses the hOCR with ``HocrParser`` and renders a real
-text-only PDF via ``Fpdf2PdfRenderer`` (ocrmypdf 17 removed the old
-``ocrmypdf.hocrtransform.HocrTransform``). The renderer is *not* stubbed, so
-this test fails loudly if the ocrmypdf hOCR→PDF surface drifts again.
+The renderer is not stubbed, so a change of its hOCR surface, or of the lines that it writes
+into the PDF, fails here.
 """
 
 from __future__ import annotations
