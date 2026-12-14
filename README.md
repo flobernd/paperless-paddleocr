@@ -59,8 +59,11 @@ The high-stability serving container of PaddleX (`paddlex/hps:paddlex3.8-cpu`, b
 Server) runs the general OCR pipeline on a CPU, so a host without an accelerator has an official server as well. The
 operator downloads the serving SDK of the OCR pipeline and mounts its `server` folder, whose `pipeline_config.yaml` sets
 the models of the pipeline. The server answers `POST /v2/models/ocr/infer` on port 8000. In a test run with 8 CPUs it
-took 2.0 GiB of memory after its requests. With the 64 MB of shared memory that Docker gives a container by default,
-the server fails to load its model and exits, so it needs `shm_size` of 1 GB.
+took 2.0 GiB of memory after its requests. In another test run with two such servers of 8 CPUs each, the server whose
+`pipeline_config.yaml` names the recognition model `cyrillic_PP-OCRv5_mobile_rec` took 1.25 GiB after its requests,
+and the server with the models of the SDK (recognition model `PP-OCRv6_medium_rec`) 1.75 GiB. With the 64 MB of shared
+memory that Docker gives a container by default, the server fails to load its model and exits, so it needs `shm_size`
+of 1 GB.
 
 Upstream guide: the
 [PaddleX serving guide](https://github.com/PaddlePaddle/PaddleX/blob/v3.8.0/docs/pipeline_deploy/serving.en.md), section
@@ -449,7 +452,13 @@ order of the list:
 
 - `winner` (default): keep the page of the pass with the highest sum of word confidences, as a run with its server
   alone writes it. More consistent for documents whose pages are single-script.
-- `merge`: NMS-merge the word boxes of all passes by confidence. The right choice for pages that mix scripts.
+- `merge`: NMS-merge the word boxes of all passes by confidence. With the two servers of the test run in
+  [Language handling](#language-handling), one with the models of the SDK and one with the Cyrillic model
+  `cyrillic_PP-OCRv5_mobile_rec`, `merge` lost two of five lines of a Russian page and one Russian line of a mixed
+  page, because a server whose model lacks a script gives the punctuation that it reads from a line of that script a
+  score as high as the other server gives the line. `merge` also doubled a word on the Latin page, whose third line read
+  `labore et et dolore`. `winner` read each page whole, because it kept the pass of the Cyrillic server on each page
+  with Russian, and that server read both scripts.
 
 The setting has nothing to combine with one entry, and a `vl` entry is the only entry of its list.
 
@@ -528,6 +537,11 @@ pipeline server reads the scripts of the recognition model that its `pipeline_co
 each listed `ocr` server, whichever languages the setting lists, so a document in several languages goes to each of
 them, and `PAPERLESS_PADDLEOCR_MULTI_LANG_STRATEGY` combines their passes. To drop a language, drop the entry of its
 server.
+
+In a test run with two OCR pipeline servers, one with the models of the SDK (recognition model `PP-OCRv6_medium_rec`)
+and one with the Cyrillic recognition model `cyrillic_PP-OCRv5_mobile_rec`, the Cyrillic model read the Latin lines as
+well, so the server with it read a Latin, a Russian and a mixed page whole on its own. The model of the SDK read a
+Russian line as its punctuation alone.
 
 The first code of `PAPERLESS_OCR_LANGUAGE` labels the page in the hOCR (its `lang`), as the hOCR of Tesseract does, and
 ocrmypdf selects the font of the text layer by that code. The plugin reports each listed code as supported, so the
