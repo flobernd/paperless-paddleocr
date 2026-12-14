@@ -14,6 +14,5 @@ WORKDIR /src
 COPY pyproject.toml README.md LICENSE ./
 COPY paperless_paddleocr ./paperless_paddleocr
 
-# Produce the wheel under /dist.
 RUN pip install --no-cache-dir build \
  && python -m build --wheel --outdir /dist
