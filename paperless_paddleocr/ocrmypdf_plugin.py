@@ -3,10 +3,11 @@
 This module is the one loaded by ``ocrmypdf.ocr(plugins=[…])`` when the
 paperless parser in :mod:`paperless_paddleocr.parser` invokes ocrmypdf. Its
 :func:`add_options`, :func:`check_options` and :func:`get_ocr_engine`
-hookimpls register the ``--paddle-servers`` /
-``--paddle-multi-lang-strategy`` / ``--paddle-vl-mode`` /
-``--paddle-content-format`` / ``--paddle-timeout`` options of the ocrmypdf
-command line and bind the engine,
+hookimpls register the ``--paddle-content-format`` /
+``--paddle-layout-max-new-tokens`` / ``--paddle-multi-lang-strategy`` /
+``--paddle-servers`` / ``--paddle-spotting-max-new-tokens`` /
+``--paddle-timeout`` / ``--paddle-vl-mode`` options of the ocrmypdf command
+line and bind the engine,
 :class:`paperless_paddleocr.paddle_engine.PaddleOCREngine`, a client of the
 PaddleOCR servers of the server list. That one class also runs the passes of
 several ``ocr`` servers, and :mod:`paperless_paddleocr.paddle_engine.merge`
@@ -41,6 +42,8 @@ from paperless_paddleocr import (
     CHOICE_OPTIONS,
     CONTENT_FORMATS,
     DEFAULT_CONTENT_FORMAT,
+    DEFAULT_LAYOUT_MAX_NEW_TOKENS,
+    DEFAULT_SPOTTING_MAX_NEW_TOKENS,
     DEFAULT_STRATEGY,
     DEFAULT_TIMEOUT_SECONDS,
     DEFAULT_VL_MODE,
@@ -108,6 +111,28 @@ def add_options(parser: Any) -> None:
             "layout request for the blocks and the spotting request for the "
             "lines), 'layout' (the layout request alone) or 'spotting' (the "
             "spotting request alone, with no markdown)."
+        ),
+    )
+    paddle.add_argument(
+        "--paddle-layout-max-new-tokens",
+        type=int,
+        default=DEFAULT_LAYOUT_MAX_NEW_TOKENS,
+        dest="paddle_layout_max_new_tokens",
+        metavar="TOKENS",
+        help=(
+            "The most tokens that the model of a vl server writes for each block "
+            f"of a layout request (default: {DEFAULT_LAYOUT_MAX_NEW_TOKENS})."
+        ),
+    )
+    paddle.add_argument(
+        "--paddle-spotting-max-new-tokens",
+        type=int,
+        default=DEFAULT_SPOTTING_MAX_NEW_TOKENS,
+        dest="paddle_spotting_max_new_tokens",
+        metavar="TOKENS",
+        help=(
+            "The most tokens that the model of a vl server writes for the page "
+            f"of a spotting request (default: {DEFAULT_SPOTTING_MAX_NEW_TOKENS})."
         ),
     )
     paddle.add_argument(

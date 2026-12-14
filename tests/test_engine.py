@@ -23,6 +23,7 @@ _REQUEST_FIELDS = {
     "layout": {
         **_PAGE_FIELDS,
         "markdownIgnoreLabels": [],
+        "maxNewTokens": 4096,
         "prettifyMarkdown": False,
         "returnMarkdownImages": False,
     },
@@ -84,6 +85,21 @@ def test_each_mode_sends_the_requests_of_that_mode_alone(tmp_path, stub, mode, r
     for received, request in zip(stub.received, requests, strict=True):
         fields = _REQUEST_FIELDS[request]
         assert {key: received.body.get(key) for key in fields} == fields
+
+
+def test_token_limits_reach_the_body_of_their_request(tmp_path, stub):
+    _generate(
+        tmp_path,
+        stub.url("/layout-parsing"),
+        width=SAVED_WIDTH,
+        height=SAVED_HEIGHT,
+        paddle_vl_mode="combined",
+        paddle_layout_max_new_tokens=6000,
+        paddle_spotting_max_new_tokens=12000,
+    )
+
+    sent = [(r.body.get("promptLabel"), r.body.get("maxNewTokens")) for r in stub.received]
+    assert sent == [(None, 6000), ("spotting", 12000)]
 
 
 def test_layout_page_keeps_the_order_of_the_block_list(tmp_path, stub):

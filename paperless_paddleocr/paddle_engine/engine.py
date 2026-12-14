@@ -20,6 +20,8 @@ from PIL import Image
 
 from paperless_paddleocr import (
     DEFAULT_CONTENT_FORMAT,
+    DEFAULT_LAYOUT_MAX_NEW_TOKENS,
+    DEFAULT_SPOTTING_MAX_NEW_TOKENS,
     DEFAULT_STRATEGY,
     DEFAULT_TIMEOUT_SECONDS,
     DEFAULT_VL_MODE,
@@ -39,15 +41,19 @@ def _page_of(
     timeout = getattr(options, "paddle_timeout", DEFAULT_TIMEOUT_SECONDS)
     if server.kind == "ocr":
         return ocr_page.build_page(client.ocr_result(server, image, timeout), width, height, lang)
+    layout_tokens = getattr(options, "paddle_layout_max_new_tokens", DEFAULT_LAYOUT_MAX_NEW_TOKENS)
+    spotting_tokens = getattr(
+        options, "paddle_spotting_max_new_tokens", DEFAULT_SPOTTING_MAX_NEW_TOKENS
+    )
     mode = getattr(options, "paddle_vl_mode", DEFAULT_VL_MODE)
     if mode == "layout":
-        layout = client.layout_result(server, image, timeout)
+        layout = client.layout_result(server, image, timeout, max_new_tokens=layout_tokens)
         return vl_page.layout_page(layout, width, height, lang)
     if mode == "spotting":
-        spotting = client.spotting_result(server, image, timeout)
+        spotting = client.spotting_result(server, image, timeout, max_new_tokens=spotting_tokens)
         return vl_page.spotting_page(spotting, width, height, lang)
-    layout = client.layout_result(server, image, timeout)
-    spotting = client.spotting_result(server, image, timeout)
+    layout = client.layout_result(server, image, timeout, max_new_tokens=layout_tokens)
+    spotting = client.spotting_result(server, image, timeout, max_new_tokens=spotting_tokens)
     return vl_page.combined_page(layout, spotting, width, height, lang)
 
 

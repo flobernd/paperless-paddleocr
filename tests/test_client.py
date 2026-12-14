@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+from functools import partial
 
 import pytest
 from stub_paddleocr import fixture_answer
@@ -13,6 +14,8 @@ from paperless_paddleocr.paddle_engine.servers import Server
 
 AUTH_HEADER = "PAPERLESS_PADDLEOCR_AUTH_HEADER"
 IMAGE = b"page image"
+
+default_layout_result = partial(layout_result, max_new_tokens=4096)
 
 
 def test_ocr_request_goes_in_the_triton_envelope(stub):
@@ -40,7 +43,7 @@ def test_ocr_request_goes_in_the_triton_envelope(stub):
 def test_proxy_receives_the_header_at_the_path_of_the_entry(stub, monkeypatch):
     monkeypatch.setenv(AUTH_HEADER, "Authorization: Bearer a:b")
 
-    layout_result(Server("vl", stub.url("/rewritten")), IMAGE, 5)
+    default_layout_result(Server("vl", stub.url("/rewritten")), IMAGE, 5)
 
     [received] = stub.received
     assert received.path == "/rewritten"
@@ -52,7 +55,7 @@ def test_redirect_does_not_carry_the_header(stub, make_stub, monkeypatch):
     second = make_stub()
     stub.location = second.url("/login")
 
-    layout_result(Server("vl", stub.url("/layout-parsing")), IMAGE, 5)
+    default_layout_result(Server("vl", stub.url("/layout-parsing")), IMAGE, 5)
 
     [first] = stub.received
     assert first.headers["authorization"] == "Bearer s3"
@@ -67,7 +70,7 @@ def test_malformed_header_names_the_variable_and_not_the_value(stub, monkeypatch
     monkeypatch.setenv(AUTH_HEADER, value)
 
     with pytest.raises(ValueError) as refused:
-        layout_result(Server("vl", stub.url("/layout-parsing")), IMAGE, 5)
+        default_layout_result(Server("vl", stub.url("/layout-parsing")), IMAGE, 5)
 
     assert AUTH_HEADER in str(refused.value)
     assert "s3" not in str(refused.value)
@@ -91,7 +94,7 @@ def test_http_error_status_keeps_the_message_of_its_body(stub):
     url = stub.url("/layout-parsing")
 
     with pytest.raises(ServerError) as failed:
-        layout_result(Server("vl", url), IMAGE, 5)
+        default_layout_result(Server("vl", url), IMAGE, 5)
 
     assert url in str(failed.value)
     # The port of the URL can hold the digits 503 as well.
@@ -106,7 +109,7 @@ def test_http_error_status_without_its_body_names_the_server(stub, body_wait):
     url = stub.url("/layout-parsing")
 
     with pytest.raises(ServerError) as failed:
-        layout_result(Server("vl", url), IMAGE, 0.5)
+        default_layout_result(Server("vl", url), IMAGE, 0.5)
 
     assert url in str(failed.value)
     assert "503" in str(failed.value).replace(url, "")
@@ -115,9 +118,9 @@ def test_http_error_status_without_its_body_names_the_server(stub, body_wait):
 @pytest.mark.parametrize(
     ("request_page", "kind", "path", "raw"),
     [
-        (layout_result, "vl", "/layout-parsing", b"<html><body>Login</body></html>"),
-        (layout_result, "vl", "/layout-parsing", b"{}"),
-        (layout_result, "vl", "/layout-parsing", b'{"errorCode": 0, "result": {}}'),
+        (default_layout_result, "vl", "/layout-parsing", b"<html><body>Login</body></html>"),
+        (default_layout_result, "vl", "/layout-parsing", b"{}"),
+        (default_layout_result, "vl", "/layout-parsing", b'{"errorCode": 0, "result": {}}'),
         (ocr_result, "ocr", "/v2/models/ocr/infer", b"{}"),
     ],
 )

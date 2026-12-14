@@ -14,6 +14,15 @@ STRATEGY_CHOICES: Final[tuple[str, ...]] = ("merge", "winner")
 DEFAULT_STRATEGY: Final[str] = "winner"
 CONTENT_FORMATS: Final[tuple[str, ...]] = ("markdown", "text")
 DEFAULT_CONTENT_FORMAT: Final[str] = "text"
+# The limit that the PaddleOCR-VL server applies to each block of a layout
+# request that names none, so an installation that sets nothing gets the
+# answers of a request without the field.
+DEFAULT_LAYOUT_MAX_NEW_TOKENS: Final[int] = 4096
+# The server's default of 4096 new tokens cuts off the last lines of a page of
+# 150 lines with no error. The vLLM server of PaddleOCR 3.8.0 allows 16384
+# tokens for the prompt, which holds the image tokens of the page, and the
+# answer together.
+DEFAULT_SPOTTING_MAX_NEW_TOKENS: Final[int] = 8192
 DEFAULT_TIMEOUT_SECONDS: Final[int] = 600
 DEFAULT_VL_MODE: Final[str] = "combined"
 VL_MODES: Final[tuple[str, ...]] = ("combined", "layout", "spotting")

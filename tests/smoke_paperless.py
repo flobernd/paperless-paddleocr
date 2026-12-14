@@ -156,8 +156,10 @@ def check_parser_contract() -> None:
         environment = {
             "PAPERLESS_PADDLEOCR_AUTH_HEADER": "X-Token: smoke-secret",
             "PAPERLESS_PADDLEOCR_CONTENT_FORMAT": "markdown",
+            "PAPERLESS_PADDLEOCR_LAYOUT_MAX_NEW_TOKENS": "6000",
             "PAPERLESS_PADDLEOCR_MULTI_LANG_STRATEGY": "merge",
             "PAPERLESS_PADDLEOCR_SERVERS": servers,
+            "PAPERLESS_PADDLEOCR_SPOTTING_MAX_NEW_TOKENS": "12000",
             "PAPERLESS_PADDLEOCR_TIMEOUT": "30",
             "PAPERLESS_PADDLEOCR_VL_MODE": "spotting",
         }
@@ -165,8 +167,10 @@ def check_parser_contract() -> None:
             args = build()
         _expect(args, "plugins", [module])
         _expect(args, "paddle_content_format", "markdown")
+        _expect(args, "paddle_layout_max_new_tokens", 6000)
         _expect(args, "paddle_multi_lang_strategy", "merge")
         _expect(args, "paddle_servers", servers)
+        _expect(args, "paddle_spotting_max_new_tokens", 12000)
         _expect(args, "paddle_timeout", 30)
         _expect(args, "paddle_vl_mode", "spotting")
         # The parse method of the parent logs this text of the arguments at
@@ -193,6 +197,11 @@ def check_parser_contract() -> None:
         args = build(skip_text=True)
         _expect(args, "skip_text", True)
         _ok("builder hands its keywords to the upstream builder")
+        # Built outside the patched environment, like an installation that sets
+        # neither limit.
+        _expect(args, "paddle_layout_max_new_tokens", 4096)
+        _expect(args, "paddle_spotting_max_new_tokens", 8192)
+        _ok("builder passes the default token limit of each request")
 
         user_args = '{"plugins": ["paperless_paddleocr.ocrmypdf_plugin", "other_plugin"]}'
         with override_settings(OCR_USER_ARGS=user_args):

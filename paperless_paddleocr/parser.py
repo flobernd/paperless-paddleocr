@@ -5,7 +5,8 @@ overrides ``construct_ocrmypdf_parameters`` and ``extract_text``, so each
 paperless-ngx version keeps its own parse flow, image handling, PDF/A
 conversion and ``OCR_MODE`` semantics. The first override adds this package's
 ocrmypdf plugin and passes the ``paddle_content_format``,
-``paddle_multi_lang_strategy``, ``paddle_servers``, ``paddle_timeout`` and
+``paddle_layout_max_new_tokens``, ``paddle_multi_lang_strategy``,
+``paddle_servers``, ``paddle_spotting_max_new_tokens``, ``paddle_timeout`` and
 ``paddle_vl_mode`` options.
 
 In redo mode the parent takes the document text from the archive, because
@@ -38,7 +39,13 @@ from paperless.models import ModeChoices
 from paperless.parsers.tesseract import RasterisedDocumentParser
 from paperless.version import __version__ as _host_version
 
-from paperless_paddleocr import CHOICE_OPTIONS, DEFAULT_TIMEOUT_SECONDS, __version__
+from paperless_paddleocr import (
+    CHOICE_OPTIONS,
+    DEFAULT_LAYOUT_MAX_NEW_TOKENS,
+    DEFAULT_SPOTTING_MAX_NEW_TOKENS,
+    DEFAULT_TIMEOUT_SECONDS,
+    __version__,
+)
 from paperless_paddleocr.env import env_choice, env_int, env_str
 
 logger = logging.getLogger("paperless.parsing.paddleocr")
@@ -121,7 +128,13 @@ class PaperlessPaddleParser(RasterisedDocumentParser):
             option: env_choice(variable, choices, default)
             for option, variable, choices, default in CHOICE_OPTIONS
         }
+        self._layout_max_new_tokens: int = env_int(
+            "PAPERLESS_PADDLEOCR_LAYOUT_MAX_NEW_TOKENS", DEFAULT_LAYOUT_MAX_NEW_TOKENS
+        )
         self._servers: str = env_str("PAPERLESS_PADDLEOCR_SERVERS")
+        self._spotting_max_new_tokens: int = env_int(
+            "PAPERLESS_PADDLEOCR_SPOTTING_MAX_NEW_TOKENS", DEFAULT_SPOTTING_MAX_NEW_TOKENS
+        )
         self._timeout: int = env_int("PAPERLESS_PADDLEOCR_TIMEOUT", DEFAULT_TIMEOUT_SECONDS)
 
     def construct_ocrmypdf_parameters(
@@ -157,7 +170,9 @@ class PaperlessPaddleParser(RasterisedDocumentParser):
         # A user arg keeps precedence over these environment values.
         for option, value in self._choices.items():
             args.setdefault(option, value)
+        args.setdefault("paddle_layout_max_new_tokens", self._layout_max_new_tokens)
         args.setdefault("paddle_servers", self._servers)
+        args.setdefault("paddle_spotting_max_new_tokens", self._spotting_max_new_tokens)
         args.setdefault("paddle_timeout", self._timeout)
         # The validate hook writes to this path, so a path from the user args
         # would let it overwrite a file that the worker can write.

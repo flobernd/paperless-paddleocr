@@ -27,16 +27,25 @@ def ocr_result(server: Server, image: bytes, timeout: float) -> dict[str, Any]:
     return _post(server, body, timeout, ("result", "ocrResults", 0, "prunedResult"))
 
 
-def layout_result(server: Server, image: bytes, timeout: float) -> dict[str, Any]:
+def layout_result(
+    server: Server, image: bytes, timeout: float, *, max_new_tokens: int
+) -> dict[str, Any]:
     """layoutParsingResults[0] of a layout request: its prunedResult and its markdown."""
     body = _body(
         image,
-        {"prettifyMarkdown": False, "returnMarkdownImages": False, "markdownIgnoreLabels": []},
+        {
+            "prettifyMarkdown": False,
+            "returnMarkdownImages": False,
+            "markdownIgnoreLabels": [],
+            "maxNewTokens": max_new_tokens,
+        },
     )
     return _post(server, body, timeout, ("result", "layoutParsingResults", 0))
 
 
-def spotting_result(server: Server, image: bytes, timeout: float) -> dict[str, Any]:
+def spotting_result(
+    server: Server, image: bytes, timeout: float, *, max_new_tokens: int
+) -> dict[str, Any]:
     """layoutParsingResults[0] of a spotting request."""
     body = _body(
         image,
@@ -45,10 +54,7 @@ def spotting_result(server: Server, image: bytes, timeout: float) -> dict[str, A
             "returnMarkdownImages": False,
             "useLayoutDetection": False,
             "promptLabel": "spotting",
-            # The server's default of 4096 new tokens cuts off the last lines of a page of
-            # 150 lines with no error. The vLLM server of PaddleOCR 3.8.0 allows 16384 tokens
-            # for the prompt, which holds the image tokens of the page, and the answer together.
-            "maxNewTokens": 8192,
+            "maxNewTokens": max_new_tokens,
         },
     )
     return _post(server, body, timeout, ("result", "layoutParsingResults", 0))
