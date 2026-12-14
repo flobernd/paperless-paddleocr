@@ -70,6 +70,15 @@ class Page:
     blocks: list[Block] = field(default_factory=list)
 
 
+@dataclass
+class BuiltPage:
+    """A page of the text layer, its plain text and, from a layout answer, its markdown."""
+
+    page: Page
+    text: str
+    markdown: str | None = None
+
+
 def words_from_text(text: str, box: BBox, confidence: int) -> list[Word]:
     """Words of ``text`` spread across ``box`` for an engine that returned no per-word boxes."""
     tokens = text.split()

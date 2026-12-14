@@ -1,0 +1,47 @@
+"""build_page turns the prunedResult of an answer of the OCR pipeline into a page of the text layer."""
+
+from __future__ import annotations
+
+from stub_paddleocr import fixture_answer
+
+from paperless_paddleocr.paddle_engine.ocr_page import build_page
+
+
+def test_tokens_with_separators_join_into_words_with_union_boxes():
+    pruned = fixture_answer("ocr")["result"]["ocrResults"][0]["prunedResult"]
+
+    built = build_page(pruned, 1654, 2339, "en")
+
+    [line] = [
+        line
+        for block in built.page.blocks
+        for line in block.lines
+        if line.text == "Lorem ipsum dolor sit amet, consectetur"
+    ]
+    assert [word.text for word in line.words] == [
+        "Lorem",
+        "ipsum",
+        "dolor",
+        "sit",
+        "amet,",
+        "consectetur",
+    ]
+    assert line.words[4].box == (561, 155, 654, 194)
+
+
+def test_line_without_token_fields_takes_the_words_of_its_text():
+    pruned = {
+        "rec_texts": ["Lorem ipsum"],
+        "rec_scores": [0.9],
+        "rec_polys": [[[100, 100], [300, 100], [300, 140], [100, 140]]],
+    }
+
+    built = build_page(pruned, 1000, 1000, "en")
+
+    [line] = [line for block in built.page.blocks for line in block.lines]
+    assert line.box == (100, 100, 300, 140)
+    assert [word.text for word in line.words] == ["Lorem", "ipsum"]
+    for word in line.words:
+        x0, y0, x1, y1 = word.box
+        assert 100 <= x0 < x1 <= 300
+        assert 100 <= y0 < y1 <= 140
