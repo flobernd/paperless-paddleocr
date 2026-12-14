@@ -124,7 +124,7 @@ def test_layout_page_keeps_the_order_of_the_block_list(tmp_path, stub):
     )
 
     assert _hocr_words(hocr) == ["Lower", "block", "Upper", "block"]
-    assert sidecar == "Lower block\n\nUpper block"
+    assert sidecar == "Lower block\n\nUpper block\n"
 
 
 def test_combined_page_keeps_the_order_of_the_block_list(tmp_path, stub):
@@ -143,7 +143,7 @@ def test_combined_page_keeps_the_order_of_the_block_list(tmp_path, stub):
     )
 
     assert _hocr_words(hocr) == ["Lower", "line", "Upper", "line"]
-    assert sidecar == "Lower block\n\nUpper block"
+    assert sidecar == "Lower block\n\nUpper block\n"
 
 
 def test_markdown_sidecar_ends_with_a_blank_line(tmp_path, stub):

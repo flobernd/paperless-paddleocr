@@ -47,7 +47,7 @@ def test_generate_pdf_renders_a_textonly_pdf(tmp_path, stub):
     data = out_pdf.read_bytes()
     assert data.startswith(b"%PDF"), "generate_pdf must emit a real PDF"
     assert data.rstrip().endswith(b"%%EOF"), "PDF must be well-formed"
-    assert out_text.read_text(encoding="utf-8") == "hallo welt"
+    assert out_text.read_text(encoding="utf-8") == "hallo welt\n"
 
 
 def test_unspaced_part_of_a_tall_follower_box_stays_in_the_pdf_text(tmp_path, stub):

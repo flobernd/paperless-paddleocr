@@ -76,12 +76,12 @@ def _combined_page(
 
 
 def _sidecar(built: BuiltPage, options: Any) -> str:
+    # ocrmypdf joins the page texts with a form feed, which paperless-ngx turns into a
+    # space and removes after a line break. One line break therefore starts the next page
+    # on a line of its own, and a blank line starts it as a paragraph of its own.
     if getattr(options, "paddle_content_format", DEFAULT_CONTENT_FORMAT) != "markdown":
-        return built.text
+        return f"{built.text}\n" if built.text else built.text
     sidecar = built.markdown or built.text
-    # ocrmypdf joins the page texts with a form feed, and paperless-ngx turns that
-    # into a space. After a blank line it removes the space, so the next page starts
-    # a paragraph of its own.
     return f"{sidecar}\n\n" if sidecar else sidecar
 
 
@@ -144,9 +144,10 @@ class PaddleOCREngine(OcrEngine):
           More consistent on documents whose pages are single-script.
         * ``merge`` - NMS-merge word boxes from all passes by confidence.
 
-        The sidecar is the plain text of the page. With the
-        ``paddle_content_format`` ``markdown`` it is the markdown of the page
-        where the page has one, and it ends with a blank line.
+        The sidecar is the plain text of the page, which ends with a line
+        break. With the ``paddle_content_format`` ``markdown`` it is the
+        markdown of the page where the page has one, and it ends with a blank
+        line.
 
         The first request that fails raises its ``ServerError``, which names
         the URL of its server, and fails the document.

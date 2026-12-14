@@ -389,8 +389,9 @@ Default: `4096` for the layout limit, which is the limit that the server applies
 
 ### `PAPERLESS_PADDLEOCR_CONTENT_FORMAT`
 
-What paperless-ngx stores as the content of a document: `text`, the plain text of each page, or `markdown`. The
-invisible text layer of the archive PDF is plain text in each format.
+What paperless-ngx stores as the content of a document: `text`, the plain text of each page, or `markdown`. With `text`,
+the content of each page ends with a line break, so the next page starts on a line of its own. The invisible text layer
+of the archive PDF is plain text in each format.
 
 With `markdown`, a page that a PaddleOCR-VL server read in the mode `combined` or `layout` stores the markdown of its
 layout answer. A page of the OCR pipeline, a page in the mode `spotting`, and a page whose layout answer holds no

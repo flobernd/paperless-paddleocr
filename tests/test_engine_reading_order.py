@@ -47,7 +47,7 @@ def test_generate_hocr_orders_blocks_and_sidecar(tmp_path, stub):
     PaddleOCREngine.generate_hocr(img, out_hocr, out_text, options)
 
     assert out_text.read_text(encoding="utf-8") == (
-        "sender1\nsender2\nsender3\n\nrecipient1\nrecipient2\nrecipient3\n\nbody1\nbody2\nbody3"
+        "sender1\nsender2\nsender3\n\nrecipient1\nrecipient2\nrecipient3\n\nbody1\nbody2\nbody3\n"
     )
     hocr = out_hocr.read_text(encoding="utf-8")
     assert hocr.index("sender3") < hocr.index("recipient1") < hocr.index("body1")

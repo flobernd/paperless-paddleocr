@@ -86,7 +86,7 @@ def test_winner_keeps_the_pass_with_the_higher_aggregate_confidence(tmp_path, ma
     passes = [_pruned(("cat", (0, 0, 50, 20), 0.6)), _pruned(("Katze", (0, 0, 50, 20), 0.95))]
     out_hocr, out_text, stubs = _generate(tmp_path, make_stub, "winner", passes)
     assert _hocr_words(out_hocr) == ["Katze"]
-    assert out_text.read_text(encoding="utf-8") == "Katze"
+    assert out_text.read_text(encoding="utf-8") == "Katze\n"
     assert [len(server.received) for server in stubs] == [1, 1]
 
 
@@ -140,12 +140,12 @@ def test_check_options_rejects_unknown_strategy():
 
 def test_single_server_keeps_the_engine_sidecar(tmp_path, make_stub):
     _, out_text, _ = _generate(tmp_path, make_stub, "winner", [_SPACED])
-    assert out_text.read_text(encoding="utf-8") == "a  b"
+    assert out_text.read_text(encoding="utf-8") == "a  b\n"
 
 
 def test_winner_writes_the_line_text_of_the_winning_page(tmp_path, make_stub):
     _, out_text, _ = _generate(tmp_path, make_stub, "winner", [_pruned(), _SPACED])
-    assert out_text.read_text(encoding="utf-8") == "a  b"
+    assert out_text.read_text(encoding="utf-8") == "a  b\n"
 
 
 def test_winner_orders_the_winning_page_as_a_single_pass_does(tmp_path, make_stub):
@@ -160,7 +160,7 @@ def test_winner_orders_the_winning_page_as_a_single_pass_does(tmp_path, make_stu
         _pruned(),
     ]
     _, out_text, _ = _generate(tmp_path, make_stub, "winner", passes)
-    assert out_text.read_text(encoding="utf-8") == "B\nC\nA"
+    assert out_text.read_text(encoding="utf-8") == "B\nC\nA\n"
 
 
 def test_merged_line_carries_the_slope_of_its_word_bottoms(tmp_path, make_stub):
