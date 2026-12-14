@@ -1,4 +1,6 @@
-"""The builders turn layoutParsingResults[0] of PaddleOCR-VL answers into a page with its plain text and markdown."""
+"""The builders turn layoutParsingResults[0] of PaddleOCR-VL answers into a page with its plain
+text and, from a layout answer, its markdown.
+"""
 
 from __future__ import annotations
 
