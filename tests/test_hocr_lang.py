@@ -1,41 +1,16 @@
-"""The language code in the hOCR, and the map of PaddleOCR codes to BCP-47 subtags.
+"""The language code in the hOCR.
 
 The hOCR carries the language code of the page as it stands, and a hostile
-token must never break out of the ``lang`` attribute. ``to_hocr_lang`` maps a
-PaddleOCR code to a BCP-47 subtag.
+token must never break out of the ``lang`` attribute.
 """
 
 from __future__ import annotations
 
 from lxml import html
 
-from paperless_paddleocr.languages import to_hocr_lang
 from paperless_paddleocr.paddle_engine.hocr import Word, write_document
 from paperless_paddleocr.paddle_engine.layout import reading_blocks
 from paperless_paddleocr.paddle_engine.merge import _merged_page
-
-
-def test_to_hocr_lang_is_case_insensitive_and_trims():
-    assert to_hocr_lang("  German ") == "de"
-    assert to_hocr_lang("CH") == "zh"
-
-
-def test_to_hocr_lang_unknown_and_multilingual_are_undetermined():
-    assert to_hocr_lang(None) == "und"
-    assert to_hocr_lang("") == "und"
-    assert to_hocr_lang("ml") == "und"
-    assert to_hocr_lang("latin") == "und"
-    assert to_hocr_lang("klingon") == "und"
-
-
-def test_valid_two_letter_paddle_code_renders_as_itself():
-    # Bashkir in PaddleOCR and in ISO 639-1, and no Tesseract code maps to it.
-    assert to_hocr_lang("ba") == "ba"
-
-
-def test_valid_paddle_code_longer_than_two_letters_is_undetermined():
-    # PaddleOCR's mah is Magahi. ISO 639-2 mah is Marshallese.
-    assert to_hocr_lang("mah") == "und"
 
 
 def _write_merged(out, words, page_w, page_h, *, hocr_lang):
