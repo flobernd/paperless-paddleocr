@@ -143,7 +143,6 @@ class PaddleOCREngine(OcrEngine):
           its server alone writes it.
           More consistent on documents whose pages are single-script.
         * ``merge`` - NMS-merge word boxes from all passes by confidence.
-          Right choice for genuinely mixed-script pages.
 
         The sidecar is the plain text of the page. With the
         ``paddle_content_format`` ``markdown`` it is the markdown of the page
