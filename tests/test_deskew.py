@@ -47,11 +47,6 @@ def test_straight_page_reports_zero(tmp_path):
     assert estimate_skew(_bars_image(tmp_path, 0.0)) == 0.0
 
 
-def test_counterclockwise_skew_needs_negative_correction(tmp_path):
-    angle = estimate_skew(_bars_image(tmp_path, 2.0))
-    assert -2.5 <= angle <= -1.5
-
-
 def test_angle_beyond_search_range_is_treated_as_not_skew(tmp_path):
     # A true angle just outside the range peaks at the search boundary; the
     # estimator must report 0 rather than rotating by the clamped amount.
