@@ -75,6 +75,9 @@ class StubServer:
         self.raw: bytes | None = None
         self.location: str | None = None
         self.delay = 0.0
+        # Seconds after the headers of the answer until the stub ends the connection without
+        # the body that the headers announce, or None for an answer with its body.
+        self.body_wait: float | None = None
         self._closed = threading.Event()
         self._server = _Server(self)
         # A short poll interval keeps close from waiting up to half a second for the loop.
@@ -152,4 +155,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
+        if stub.body_wait is not None:
+            stub._closed.wait(stub.body_wait)
+            return
         self.wfile.write(payload)

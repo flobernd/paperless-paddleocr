@@ -99,6 +99,19 @@ def test_http_error_status_keeps_the_message_of_its_body(stub):
     assert "busy" in str(failed.value)
 
 
+@pytest.mark.parametrize("body_wait", [0.0, 2.0], ids=["cut-off", "past-the-timeout"])
+def test_http_error_status_without_its_body_names_the_server(stub, body_wait):
+    stub.status = 503
+    stub.body_wait = body_wait
+    url = stub.url("/layout-parsing")
+
+    with pytest.raises(ServerError) as failed:
+        layout_result(Server("vl", url), IMAGE, 0.5)
+
+    assert url in str(failed.value)
+    assert "503" in str(failed.value).replace(url, "")
+
+
 @pytest.mark.parametrize(
     ("request_page", "kind", "path", "raw"),
     [

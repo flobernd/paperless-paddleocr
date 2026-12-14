@@ -126,9 +126,10 @@ def _auth_header() -> tuple[str, str] | None:
 
 
 def _error_message(error: HTTPError) -> str:
+    # A body that stalls or breaks off leaves the status as the whole message.
     try:
         body = json.loads(error.read())
-    except ValueError:
+    except (OSError, http.client.HTTPException, ValueError):
         return ""
     message = body.get("errorMsg") if isinstance(body, dict) else None
     return f": {message}" if isinstance(message, str) else ""
