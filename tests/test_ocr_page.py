@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from stub_paddleocr import fixture_answer
 
+from paperless_paddleocr.paddle_engine.hocr import render_hocr
 from paperless_paddleocr.paddle_engine.ocr_page import build_page
 
 
@@ -27,6 +28,20 @@ def test_tokens_with_separators_join_into_words_with_union_boxes():
         "consectetur",
     ]
     assert line.words[4].box == (561, 155, 654, 194)
+
+
+def test_token_box_in_decimal_numbers_gives_a_word_bbox_of_whole_numbers():
+    pruned = {
+        "rec_texts": ["amet"],
+        "rec_scores": [0.9],
+        "rec_polys": [[[160, 155], [253, 155], [253, 194], [160, 194]]],
+        "text_word": [["amet"]],
+        "text_word_boxes": [[[160.0, 155.0, 253.0, 194.0]]],
+    }
+
+    built = build_page(pruned, 1000, 1000, "en")
+
+    assert 'title="bbox 160 155 253 194; x_wconf 90"' in render_hocr(built.page)
 
 
 def test_line_without_token_fields_takes_the_words_of_its_text():

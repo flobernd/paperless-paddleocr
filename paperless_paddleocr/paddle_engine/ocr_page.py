@@ -61,14 +61,15 @@ def _token_words(tokens: list[str], boxes: list[Any]) -> list[tuple[str, BBox]]:
     token ends the word before it, and white space at its end ends the word that its text
     completes, so a separator stays with the word before it.
     """
-    words: list[tuple[list[str], list[Any]]] = [([], [])]
-    for token, box in zip(tokens, boxes, strict=True):
+    words: list[tuple[list[str], list[BBox]]] = [([], [])]
+    for token, (x0, y0, x1, y1) in zip(tokens, boxes, strict=True):
         if token[:1].isspace():
             words.append(([], []))
         piece = token.strip()
         if piece:
             words[-1][0].append(piece)
-            words[-1][1].append(box)
+            # The hOCR parser of ocrmypdf matches whole numbers alone in a bbox.
+            words[-1][1].append((int(x0), int(y0), int(x1), int(y1)))
         if token[-1:].isspace():
             words.append(([], []))
     return [("".join(pieces), union_boxes(piece_boxes)) for pieces, piece_boxes in words if pieces]
