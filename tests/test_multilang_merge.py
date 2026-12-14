@@ -151,9 +151,12 @@ def test_merge_breaks_a_confidence_tie_in_reading_order(tmp_path, make_stub):
 
 
 def test_merge_ranks_a_word_with_a_letter_or_a_digit_before_punctuation(tmp_path, make_stub):
-    # The first pass reads the two boxes as punctuation alone with a higher confidence.
-    # Katze, ends with a mark and 2026 holds digits alone, and the third word of the
-    # first pass overlaps no other word.
+    # The first pass reads the two boxes of the second pass as punctuation alone, at a
+    # higher confidence, so a rank by confidence alone keeps the punctuation. Katze, ends
+    # with a mark, which a rank that asks isalnum() of the whole word counts as
+    # punctuation. 2026 holds digits alone, which a rank by letters counts as punctuation.
+    # The third word of the first pass overlaps nothing, so a merge that drops each word
+    # of punctuation alone loses it.
     passes = [
         _pruned(
             (",", (0, 0, 50, 20), 0.99),
