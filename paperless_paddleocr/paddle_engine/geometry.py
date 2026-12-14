@@ -1,10 +1,9 @@
 """Pure polygon geometry for turning PaddleOCR detections into hOCR boxes.
 
-PaddleOCR emits text regions and words as polygons -- usually a 4-point
-quad in top-left, top-right, bottom-right, bottom-left order, either as a
-plain nested list or a numpy array, so the point accessor stays
-duck-typed. These functions are stateless and carry no layout or
-reading-order logic; line and column reconstruction lives in
+The answers of the PaddleOCR servers give text regions as polygons, usually
+a 4-point quad in top-left, top-right, bottom-right, bottom-left order, as
+nested lists of the JSON answer. These functions are stateless and carry no
+layout or reading-order logic. Line and column reconstruction lives in
 :mod:`paperless_paddleocr.paddle_engine.layout`.
 """
 
@@ -27,10 +26,7 @@ def poly_to_bbox(poly: Any) -> BBox:
 
     The smallest axis-aligned box that contains every polygon point:
     ``min`` / ``max`` over the xs and ys, cast to ``int``. This is the most
-    accurate axis-aligned representation of the detection. Baseline skew is
-    handled separately by :mod:`paperless_paddleocr.paddle_engine.layout`,
-    which reads the polygon corners directly, so no corner-averaging is
-    done here. Duck-typed over nested lists and numpy arrays.
+    accurate axis-aligned representation of the detection.
     """
     xs = [float(p[0]) for p in poly]
     ys = [float(p[1]) for p in poly]
@@ -46,9 +42,10 @@ def union_boxes(boxes: Iterable[BBox]) -> BBox:
 def estimate_word_boxes(words: Sequence[str], box: BBox) -> list[BBox]:
     """Spread ``words`` across a line ``box`` by a length-weighted partition.
 
-    Fallback only -- used when an engine returns a line transcription but
-    no per-word boxes (the VL ``ocr`` response). The invisible text layer
-    still needs *a* position per word, so the line box width is divided up:
+    Used when an answer gives the text of a line but no box for each word:
+    each line of a PaddleOCR-VL answer, and a line of an OCR answer without
+    word boxes. The invisible text layer still needs *a* position per word,
+    so the line box width is divided up:
 
     * a word's weight is ``max(1, len(word))``;
     * each inter-word gap weighs ``0.5`` (a space is narrower than a glyph);

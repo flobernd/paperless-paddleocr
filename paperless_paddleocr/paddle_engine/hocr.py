@@ -1,9 +1,10 @@
 """Typed OCR document model and hOCR / sidecar serialisation.
 
-Both engine paths (classic and VL) populate a :class:`Page` and hand it
-here; this module is the single place that knows the hOCR wire format. The
-output is plain hOCR/XHTML so ocrmypdf's ``HocrParser`` can render the
-invisible text layer.
+The page builders (:mod:`ocr_page`, :mod:`vl_page` and the multi-language
+merge in :mod:`merge`) populate a :class:`Page` and hand it here, and this
+module is the single place that knows the hOCR wire format. The output is
+plain hOCR/XHTML so ocrmypdf's ``HocrParser`` can render the invisible text
+layer.
 """
 
 from __future__ import annotations

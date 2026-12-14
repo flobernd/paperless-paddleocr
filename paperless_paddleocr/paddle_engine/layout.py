@@ -1,15 +1,16 @@
 """Tesseract-grade line and column reconstruction.
 
-PaddleOCR's word-spotting response and the multi-language merge both hand
-over a loose bag of recognised words; this module rebuilds the reading
-structure: which words share a line, which lines form a column within a
-vertical band, and the order to read them in.
+The multi-language merge hands over a loose bag of recognised words, a
+PaddleOCR-VL page its spotting lines, and ``hocr.order_page`` the blocks of a
+page. This module rebuilds the reading structure: which items share a line,
+which lines form a column within a vertical band, and the order to read them
+in.
 
 The algorithm is adapted from Tesseract's ``textord/makerow.cpp``
-row-finding, operating at *word* granularity rather than connected-component
-blob granularity. The public functions are generic over the caller's word
-type via two adapter callables, so neither :mod:`vl` nor
-:mod:`merge` needs a shared base class:
+row-finding, operating on the boxes of words, lines or blocks rather than on
+connected-component blobs. The public functions are generic over the
+caller's item type via two adapter callables, so :mod:`hocr`, :mod:`merge`
+and :mod:`vl_page` need no shared base class:
 
 * ``bbox_of(item) -> BBox`` -- the item's axis-aligned box.
 * ``baseline_of(item) -> float`` -- the baseline y at the item's horizontal
