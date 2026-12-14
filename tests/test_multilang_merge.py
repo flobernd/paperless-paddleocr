@@ -82,7 +82,7 @@ def _generate(tmp_path, make_stub, strategy, passes):
     return out_hocr, out_text, stubs
 
 
-def test_winner_keeps_the_higher_aggregate_confidence_language(tmp_path, make_stub):
+def test_winner_keeps_the_pass_with_the_higher_aggregate_confidence(tmp_path, make_stub):
     passes = [_pruned(("cat", (0, 0, 50, 20), 0.6)), _pruned(("Katze", (0, 0, 50, 20), 0.95))]
     out_hocr, out_text, stubs = _generate(tmp_path, make_stub, "winner", passes)
     assert _hocr_words(out_hocr) == ["Katze"]
@@ -138,7 +138,7 @@ def test_check_options_rejects_unknown_strategy():
         ocrmypdf_plugin.check_options(_opts(paddle_multi_lang_strategy="vote"))
 
 
-def test_single_language_keeps_the_engine_sidecar(tmp_path, make_stub):
+def test_single_server_keeps_the_engine_sidecar(tmp_path, make_stub):
     _, out_text, _ = _generate(tmp_path, make_stub, "winner", [_SPACED])
     assert out_text.read_text(encoding="utf-8") == "a  b"
 
@@ -172,7 +172,7 @@ def test_merged_hocr_groups_words_into_lines(tmp_path):
         Word("world", (60, 0, 110, 20), 90),
         Word("below", (0, 40, 50, 60), 90),
     ]
-    write_document(_merged_hocr(words, "german"), out, tmp_path / "m.txt", sidecar="")
+    write_document(_merged_hocr(words, "deu"), out, tmp_path / "m.txt", sidecar="")
     tree = html.parse(str(out))
     lines = tree.findall('.//{*}span[@class="ocr_line"]')
     assert len(lines) == 2  # not one line per word
