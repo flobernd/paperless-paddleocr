@@ -80,11 +80,11 @@ def _spotting_lines(result: dict[str, Any]) -> list[Line]:
 def _blocks_page(
     result: dict[str, Any], spotted: list[Line], width: int, height: int, lang: str
 ) -> BuiltPage:
-    """The blocks of a layout answer in list order, each with the spotted lines whose center it holds.
+    """The blocks of a layout answer in list order, each with the spotted lines that it takes.
 
-    A block with text and no such line takes the lines that its text is estimated to fill. A
-    spotted line in no block follows the blocks in a block of its own, and the plain text leaves
-    it out.
+    A spotted line goes to the first block of the list that holds its center. A block with text
+    and no spotted line takes the lines that its text is estimated to fill. A spotted line in no
+    block follows the blocks in a block of its own, and the plain text leaves it out.
     """
     page = Page(width=width, height=height, lang=lang, ocr_system=_OCR_SYSTEM)
     blocks = result["prunedResult"]["parsing_res_list"]
