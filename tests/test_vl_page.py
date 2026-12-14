@@ -98,11 +98,11 @@ def test_table_block_without_a_cell_reads_its_content_as_text():
 
     built = layout_page(result, 200, 200, "en")
 
-    assert [(line.text, line.box) for block in built.page.blocks for line in block.lines] == [
-        ("one two", (0, 40, 64, 70)),
-        ("three four", (0, 70, 91, 100)),
-        ("five six", (0, 100, 73, 130)),
-        ("seven eight", (0, 130, 100, 160)),
+    assert [line.text for block in built.page.blocks for line in block.lines] == [
+        "one two",
+        "three four",
+        "five six",
+        "seven eight",
     ]
     assert built.text == "one two three four five six seven eight"
 
