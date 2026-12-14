@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable, Iterator
 
 import pytest
 from stub_paddleocr import StubServer
+
+# Python takes a cached module for current while the whole seconds of the mtime and the size of
+# its source match, so a module that a run changes and restores within one second at the same
+# size would keep the bytecode of the change.
+sys.dont_write_bytecode = True
 
 
 @pytest.fixture
