@@ -58,7 +58,7 @@ def _hocr_words(hocr: Path) -> list[str]:
 
 
 def _opts(**extra) -> types.SimpleNamespace:
-    return types.SimpleNamespace(paddle_engine="classic-cpu", **extra)
+    return types.SimpleNamespace(**extra)
 
 
 def _generate(tmp_path, make_stub, strategy, passes):
