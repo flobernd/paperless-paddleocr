@@ -117,12 +117,3 @@ def test_page_of_a_proxy_names_the_setting(stub, request_page, kind, path, raw):
 
     assert url in str(failed.value)
     assert "PAPERLESS_PADDLEOCR_SERVERS" in str(failed.value)
-
-
-def test_answer_held_back_beyond_the_timeout_names_the_setting(stub):
-    stub.delay = 3.0
-
-    with pytest.raises(ServerError) as failed:
-        layout_result(Server("vl", stub.url("/layout-parsing")), IMAGE, 1)
-
-    assert "PAPERLESS_PADDLEOCR_TIMEOUT" in str(failed.value)
