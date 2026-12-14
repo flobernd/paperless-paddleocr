@@ -104,6 +104,7 @@ def test_http_error_status_keeps_the_message_of_its_body(stub):
     [
         (layout_result, "vl", "/layout-parsing", b"<html><body>Login</body></html>"),
         (layout_result, "vl", "/layout-parsing", b"{}"),
+        (layout_result, "vl", "/layout-parsing", b'{"errorCode": 0, "result": {}}'),
         (ocr_result, "ocr", "/v2/models/ocr/infer", b"{}"),
     ],
 )
