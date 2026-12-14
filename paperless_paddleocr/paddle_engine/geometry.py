@@ -16,8 +16,8 @@ from typing import Any
 BBox = tuple[int, int, int, int]
 
 #: Weight of one inter-word gap relative to a single glyph when
-#: :func:`estimate_word_boxes` partitions a line -- a space is narrower
-#: than an average glyph.
+#: :func:`estimate_word_boxes` partitions a line. A space is narrower than
+#: an average glyph.
 _GAP_WEIGHT = 0.5
 
 
@@ -47,9 +47,9 @@ def estimate_word_boxes(words: Sequence[str], box: BBox) -> list[BBox]:
     word boxes. The invisible text layer still needs *a* position per word,
     so the line box width is divided up:
 
-    * a word's weight is ``max(1, len(word))``;
-    * each inter-word gap weighs ``0.5`` (a space is narrower than a glyph);
-    * each width is proportional to its weight over the total.
+    * A word's weight is ``max(1, len(word))``.
+    * Each inter-word gap weighs ``0.5``, since a space is narrower than a glyph.
+    * Each width is proportional to its weight over the total.
 
     Each edge lies at the rounded share of the box width that the weight to its
     left takes, so no rounding error adds up and the last word ends at the

@@ -196,7 +196,7 @@ def render_hocr(page: Page) -> str:
 
 
 def order_page(page: Page) -> str:
-    """Reorder page.blocks in banded reading order; return the sidecar text.
+    """Reorder page.blocks in banded reading order and return the sidecar text.
 
     Line.text stays authoritative for the sidecar because engines may space
     a line differently from a naive word join (CJK has no inter-word

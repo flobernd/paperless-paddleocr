@@ -30,8 +30,8 @@ log = logging.getLogger("paperless.paddleocr.merge")
 _NMS_IOU_THRESHOLD = 0.5
 
 #: Band height for the NMS index. Any value gives the same result, since a
-#: kept word is indexed into every band it touches; one near a word height
-#: keeps each band's list short.
+#: kept word is indexed into every band it touches. A value near a word
+#: height keeps each band's list short.
 _NMS_BAND_PX = 32
 
 
@@ -105,7 +105,8 @@ def _blocks_to_text(blocks: list[list[list[Word]]]) -> str:
     """Render reading-ordered blocks to plain text.
 
     Blocks come from :func:`layout.reading_blocks` (column bands plus
-    full-width flow); lines are space-joined, blocks blank-line-separated so
+    full-width flow). The words of a line are joined with a space, the lines
+    of a block with a line break and the blocks with a blank line, so
     downstream consumers (paperless UI, full-text indexer) see paragraphs.
     """
     return "\n\n".join(

@@ -35,8 +35,8 @@ REASSIGN_TOLERANCE = 0.5
 #: shorter row's height.
 MERGE_TOLERANCE = 0.5
 
-#: Minimum gutter width as a fraction of the page text span; 4% skips the
-#: gaps inside justified paragraphs and catches real columns.
+#: Minimum gutter width as a fraction of the page text span. A share of 4%
+#: skips the gaps inside justified paragraphs and catches real columns.
 MIN_GUTTER_RATIO = 0.04
 
 #: Absolute floor for a gutter width, in pixels.
@@ -51,8 +51,8 @@ def gutter_width(span_x0: int, span_x1: int) -> int:
 def fit_baseline(points: Sequence[tuple[float, float]]) -> tuple[float, float]:
     """Ordinary-least-squares fit of ``y = slope * x + intercept``.
 
-    Minimises vertical residuals -- the maximum-likelihood baseline under
-    Gaussian box noise. Degenerate input (fewer than two points, or every
+    Minimises vertical residuals, which gives the maximum-likelihood baseline
+    under Gaussian box noise. Degenerate input (fewer than two points, or every
     point sharing one x) returns a flat line through the mean y.
     """
     n = len(points)
@@ -160,7 +160,7 @@ def _make_spans[T](
 
 
 def _assign_overlap_rows(spans: list[_Span]) -> list[_Row]:
-    """Step 2 -- greedy overlap row assignment (Tesseract ``most_overlapping_row``)."""
+    """Step 2: greedy overlap row assignment (Tesseract ``most_overlapping_row``)."""
     rows: list[_Row] = []
     for span in sorted(spans, key=lambda s: s.baseline_y):
         best_row: _Row | None = None
@@ -185,7 +185,7 @@ def _assign_overlap_rows(spans: list[_Span]) -> list[_Row]:
 
 
 def _reassign(rows: list[_Row]) -> list[_Row]:
-    """Step 4 -- move each word to its best-fitting baseline (Tesseract ``cleanup_rows``)."""
+    """Step 4: move each word to its best-fitting baseline (Tesseract ``cleanup_rows``)."""
     buckets: list[list[_Span]] = [[] for _ in rows]
     for cur_idx, row in enumerate(rows):
         for span in row.spans:
@@ -204,7 +204,7 @@ def _reassign(rows: list[_Row]) -> list[_Row]:
 
 
 def _merge_rows(rows: list[_Row]) -> list[_Row]:
-    """Step 5 -- merge rows split by the greedy pass (Tesseract ``expand_rows``)."""
+    """Step 5: merge rows split by the greedy pass (Tesseract ``expand_rows``)."""
     merged: list[_Row] = []
     for row in sorted(rows, key=lambda r: r.mean_baseline):
         if merged:
@@ -219,7 +219,7 @@ def _merge_rows(rows: list[_Row]) -> list[_Row]:
 
 
 def _order(rows: list[_Row]) -> list[list[_Span]]:
-    """Step 6 -- rows top-to-bottom, spans left-to-right.
+    """Step 6: rows top-to-bottom, spans left-to-right.
 
     Sorted by mean member baseline rather than the fitted intercept: the
     intercept extrapolates to x = 0, which on a skewed page shifts long rows
@@ -254,7 +254,7 @@ def group_into_lines[T](
     """Cluster loose words into reading lines, ordered top-to-bottom.
 
     Each returned line's items are ordered left-to-right. The original
-    ``items`` are returned untouched -- this never constructs new objects.
+    ``items`` are returned untouched, and no new objects are constructed.
     """
     return [[s.item for s in row] for row in _group_spans(items, bbox_of)]
 
@@ -278,7 +278,7 @@ def _row_whitespace(
 
 
 #: A run of rows must be at least this long before a shared gap is trusted
-#: as a column gutter; shorter runs are more likely justified text or tables.
+#: as a column gutter. Shorter runs are more likely justified text or tables.
 MIN_BAND_ROWS = 3
 
 #: Fraction of a band's rows allowed to intrude into its gutter (full-width
@@ -359,7 +359,7 @@ def _split_bands(
             bands.append((band, common))
             i = j
         else:
-            # Not enough evidence for columns; retry a band from the next row.
+            # Not enough evidence for columns, so retry a band from the next row.
             flow.append(rows[i])
             i += 1
     if flow:
@@ -384,7 +384,7 @@ def _split_band_columns(
 
 
 def _band_blocks(rows: list[list[_Span]]) -> list[list[list[_Span]]]:
-    """Split ordered rows into per-band column blocks; one flow block if no columns."""
+    """Split ordered rows into per-band column blocks, or one flow block if no columns."""
     if len(rows) < 2:
         return [rows]
 
