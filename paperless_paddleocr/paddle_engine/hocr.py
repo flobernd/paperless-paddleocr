@@ -171,10 +171,10 @@ def render_hocr(page: Page) -> str:
         out.append(f'<p class="ocr_par" id="par_{block_no}" lang="{lang}" title="{block_bbox}">')
         for line in block.lines:
             line_no += 1
-            clamped = clamp_box(line.box, page.width, page.height)
+            x0, y0, x1, y1 = clamp_box(line.box, page.width, page.height)
             out.append(
                 f'<span class="ocr_line" id="line_{line_no}" '
-                f'title="{_format_bbox(clamped)}; {_baseline(line, clamped[0], clamped[3])}; '
+                f'title="{_format_bbox((x0, y0, x1, y1))}; {_baseline(line, x0, y1)}; '
                 f'x_wconf {line.confidence}">',
             )
             last = len(line.words) - 1
