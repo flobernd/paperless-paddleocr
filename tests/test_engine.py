@@ -263,6 +263,13 @@ def test_hocr_carries_the_first_language_code(tmp_path, stub, make_stub):
     assert {par.get("lang") for par in pars} == {"chi_sim"}
 
 
+def test_page_title_holds_the_width_then_the_height_of_the_image(tmp_path, stub):
+    hocr, _ = _generate(tmp_path, stub.url("/v2/models/ocr/infer"), width=300, height=200)
+
+    [page] = html.fromstring(hocr.encode()).findall('.//{*}div[@class="ocr_page"]')
+    assert page.get("title") == "bbox 0 0 300 200"
+
+
 def test_languages_reports_each_requested_code():
     options = types.SimpleNamespace(languages=["deu", "chi_sim"])
 
