@@ -286,6 +286,7 @@ unchanged.
 | `PAPERLESS_PADDLEOCR_AUTH_HEADER` | none | `Name: value` | unset |
 | `PAPERLESS_PADDLEOCR_CONTENT_FORMAT` | `paddle_content_format` | `markdown`, `text` | `text` |
 | `PAPERLESS_PADDLEOCR_LAYOUT_MAX_NEW_TOKENS` | `paddle_layout_max_new_tokens` | a number of tokens | `4096` |
+| `PAPERLESS_PADDLEOCR_MARKDOWN_IGNORE_LABELS` | `paddle_markdown_ignore_labels` | block labels, comma-separated | empty |
 | `PAPERLESS_PADDLEOCR_MULTI_LANG_STRATEGY` | `paddle_multi_lang_strategy` | `merge`, `winner` | `winner` |
 | `PAPERLESS_PADDLEOCR_SCORE` | none | an integer | `15` |
 | `PAPERLESS_PADDLEOCR_SERVERS` | `paddle_servers` | the server list | required |
@@ -295,8 +296,8 @@ unchanged.
 
 A key of `PAPERLESS_OCR_USER_ARGS` with the name of an ocrmypdf option takes precedence over the variable. An unknown
 value of a variable with fixed values, or a value that is no integer, logs a warning, and the plugin takes the default.
-An unknown value in the user args, a timeout below 1 and a server list that the plugin refuses fail each document with
-an error that names the variable and the option.
+A list of labels that is no string, a server list that the plugin refuses, a timeout below 1 and an unknown value in the
+user args fail each document with an error that names the variable and the option.
 
 ### `PAPERLESS_PADDLEOCR_SERVERS`
 
@@ -385,11 +386,11 @@ With `markdown`, a page that a PaddleOCR-VL server read in the mode `combined` o
 layout answer. A page of the OCR pipeline, a page in the mode `spotting`, and a page whose layout answer holds no
 markdown store their plain text.
 
-With `markdown`, a table stays the HTML that the server wrote, such as `<table><tr><td>…`. The markdown keeps the
-header, the footer, the page number, the footnotes and the aside text of a page, as the plain text does: the request
-sends `markdownIgnoreLabels: []`, which overrides the `markdown_ignore_labels` of the pipeline file of the server. The
-plugin removes the link `![](imgs/…)` that the server writes for an image block, because it requests no image. The
-content of each page ends with a blank line, so the next page starts a paragraph of its own.
+With `markdown`, a table stays the HTML that the server wrote, such as `<table><tr><td>…`. By default the markdown keeps
+the header, the footer, the page number, the footnotes and the aside text of a page, as the plain text does, and
+[`PAPERLESS_PADDLEOCR_MARKDOWN_IGNORE_LABELS`](#paperless_paddleocr_markdown_ignore_labels) names the blocks that it
+leaves out. The plugin removes the link `![](imgs/…)` that the server writes for an image block, because it requests no
+image. The content of each page ends with a blank line, so the next page starts a paragraph of its own.
 
 > [!NOTE]
 > The OCR mode of paperless-ngx decides whether paperless-ngx stores the content of the plugin, with the markdown of
@@ -416,6 +417,25 @@ content of each page ends with a blank line, so the next page starts a paragraph
 > archive becomes an image, and the text of a typed page is what the server read.
 
 Default: `text`.
+
+### `PAPERLESS_PADDLEOCR_MARKDOWN_IGNORE_LABELS`
+
+The labels of the blocks that the markdown of a page leaves out, as a comma-separated list such as
+`header, footer, number`. White space around a label is ignored, and an entry that is empty after that is left out.
+
+The setting acts on the layout request of the modes `combined` and `layout` of `PAPERLESS_PADDLEOCR_VL_MODE`, and so on
+the stored content of the format `markdown` alone. The plain text and the text layer of the archive PDF keep each block.
+
+The pipeline file of the PaddleOCR-VL server leaves out the blocks of seven labels by default: `aside_text`, `footer`,
+`footer_image`, `footnote`, `header`, `header_image` and `number`. The plugin sends the setting in each layout request,
+and a value, the empty one included, overrides that list. The markdown of the page then leaves out each block of a
+listed label, as the upstream guide of [PaddleOCR-VL](#paddleocr-vl) documents `markdown_ignore_labels`. The plugin
+checks no label, and a label that no block carries leaves nothing out.
+
+A page whose markdown comes back empty, such as a page whose blocks all carry listed labels, stores the plain text of
+its blocks, the listed ones included.
+
+Default: empty, so the markdown keeps each block.
 
 ### `PAPERLESS_PADDLEOCR_MULTI_LANG_STRATEGY`
 
