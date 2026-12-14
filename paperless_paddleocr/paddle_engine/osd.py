@@ -33,6 +33,14 @@ def _parse_tesseract_output(output: bytes) -> dict[str, str]:
     return fields
 
 
+def _first_failure() -> bool:
+    """Whether the program fails for the first time in this process, which marks the failure seen."""
+    global _osd_warned
+    first = not _osd_warned
+    _osd_warned = True
+    return first
+
+
 def detect_orientation(input_file: Path) -> tuple[int, float]:
     """Clockwise degrees (0, 90, 180, 270) that the text is turned, with the confidence of Tesseract.
 
@@ -40,7 +48,6 @@ def detect_orientation(input_file: Path) -> tuple[int, float]:
     orientation. Rotation is on by default in paperless-ngx, and a host install without the OSD
     data would otherwise fail each document.
     """
-    global _osd_warned
     try:
         proc = subprocess.run(
             ["tesseract", "-l", "osd", "--psm", "0", str(input_file), "stdout"],
@@ -50,31 +57,26 @@ def detect_orientation(input_file: Path) -> tuple[int, float]:
             timeout=_TIMEOUT_SECONDS,
         )
     except FileNotFoundError:
-        if not _osd_warned:
+        if _first_failure():
             log.warning(
                 "PAPERLESS_OCR_ROTATE_PAGES is set, but the tesseract program is not available "
                 "for orientation detection. Pages keep their stored orientation."
             )
-            _osd_warned = True
         else:
             log.debug("The tesseract program is still not available for orientation detection.")
         return 0, 0.0
     except subprocess.CalledProcessError as e:
-        output: bytes = e.output
+        text: str = e.output.decode(errors="replace").strip()
         # Tesseract ends with an error for these ordinary pages, such as a blank one.
-        if b"Too few characters. Skipping this page" in output or b"Image too large" in output:
-            log.debug(
-                "tesseract OSD skipped this page: %s", output.decode(errors="replace").strip()
-            )
+        if "Too few characters. Skipping this page" in text or "Image too large" in text:
+            log.debug("tesseract OSD skipped this page: %s", text)
             return 0, 0.0
-        if not _osd_warned:
-            excerpt = output.decode(errors="replace").strip()[:200]
+        if _first_failure():
             log.warning(
                 "tesseract OSD failed (exit %s). Pages keep their stored orientation. Output: %s",
                 e.returncode,
-                excerpt,
+                text[:200],
             )
-            _osd_warned = True
         else:
             log.debug("tesseract OSD failed again (exit %s).", e.returncode)
         return 0, 0.0

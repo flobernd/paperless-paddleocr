@@ -60,8 +60,7 @@ def _combined_page(
     per_pass_words = {url: merge.page_words(built.page) for url, built in passes.items()}
     if strategy == "winner":
         return passes[merge.winner(per_pass_words)]
-    page, text = merge.merge_page(per_pass_words, width, height, lang)
-    return BuiltPage(page=page, text=text)
+    return merge.merge_page(per_pass_words, width, height, lang)
 
 
 def _sidecar(built: BuiltPage, options: Any) -> str:

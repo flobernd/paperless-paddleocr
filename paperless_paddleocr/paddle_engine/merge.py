@@ -15,6 +15,7 @@ import logging
 from paperless_paddleocr.paddle_engine.geometry import BBox, union_boxes
 from paperless_paddleocr.paddle_engine.hocr import (
     Block,
+    BuiltPage,
     Line,
     Page,
     Word,
@@ -73,7 +74,7 @@ def merge_page(
     width: int,
     height: int,
     lang: str,
-) -> tuple[Page, str]:
+) -> BuiltPage:
     """The page and the sidecar of the NMS merge, labelled with the language ``lang``."""
     flat = [w for words in per_pass_words.values() for w in words]
     merged = _nms_merge(flat)
@@ -84,8 +85,9 @@ def merge_page(
         len(merged),
     )
     blocks = reading_blocks(merged, bbox_of=lambda w: w.box)
-    page = _merged_page(blocks, width, height, hocr_lang=lang)
-    return page, _blocks_to_text(blocks)
+    return BuiltPage(
+        page=_merged_page(blocks, width, height, hocr_lang=lang), text=_blocks_to_text(blocks)
+    )
 
 
 def _iou(a: BBox, b: BBox) -> float:

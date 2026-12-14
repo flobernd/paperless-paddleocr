@@ -38,6 +38,7 @@ import ocrmypdf
 import pikepdf
 
 from paperless_paddleocr import (
+    CHOICE_OPTIONS,
     CONTENT_FORMATS,
     DEFAULT_CONTENT_FORMAT,
     DEFAULT_STRATEGY,
@@ -134,7 +135,7 @@ def add_options(parser: Any) -> None:
 
 def _checked_choice(
     options: Any, name: str, variable: str, choices: tuple[str, ...], default: str
-) -> str:
+) -> None:
     # argparse validates `choices=` on CLI usage, but the Python API
     # (ocrmypdf.ocr(paddle_vl_mode=…)) skips that check. An unknown value fails
     # here, where it would otherwise fall through to another variant
@@ -145,29 +146,13 @@ def _checked_choice(
             f"{variable} (option {name}) has the unknown value {value!r}. "
             f"Valid choices: {list(choices)}."
         )
-    return value
 
 
 @ocrmypdf.hookimpl
 def check_options(options: Any) -> None:
     """Validate the PaddleOCR options, with no process and no request to a server."""
-    _checked_choice(
-        options,
-        "paddle_content_format",
-        "PAPERLESS_PADDLEOCR_CONTENT_FORMAT",
-        CONTENT_FORMATS,
-        DEFAULT_CONTENT_FORMAT,
-    )
-    _checked_choice(
-        options,
-        "paddle_multi_lang_strategy",
-        "PAPERLESS_PADDLEOCR_MULTI_LANG_STRATEGY",
-        STRATEGY_CHOICES,
-        DEFAULT_STRATEGY,
-    )
-    _checked_choice(
-        options, "paddle_vl_mode", "PAPERLESS_PADDLEOCR_VL_MODE", VL_MODES, DEFAULT_VL_MODE
-    )
+    for option, variable, choices, default in CHOICE_OPTIONS:
+        _checked_choice(options, option, variable, choices, default)
 
     # A quoted number in PAPERLESS_OCR_USER_ARGS reaches this check as a str,
     # and the comparison alone would fail it with a TypeError that names no
@@ -185,9 +170,9 @@ def check_options(options: Any) -> None:
     server_list = getattr(options, "paddle_servers", "")
     if not isinstance(server_list, str):
         raise ValueError(
-            "PAPERLESS_PADDLEOCR_SERVERS (option paddle_servers) holds a "
-            f"{type(server_list).__name__}. Write the server list as one string of "
-            "comma-separated entries, in PAPERLESS_OCR_USER_ARGS as well."
+            f"{servers.SETTING} holds a {type(server_list).__name__}. "
+            "Write the server list as one string of comma-separated entries, "
+            "in PAPERLESS_OCR_USER_ARGS as well."
         )
     servers.parse_servers(server_list)
 

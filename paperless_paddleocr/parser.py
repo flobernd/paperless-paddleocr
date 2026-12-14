@@ -38,16 +38,7 @@ from paperless.models import ModeChoices
 from paperless.parsers.tesseract import RasterisedDocumentParser
 from paperless.version import __version__ as _host_version
 
-from paperless_paddleocr import (
-    CONTENT_FORMATS,
-    DEFAULT_CONTENT_FORMAT,
-    DEFAULT_STRATEGY,
-    DEFAULT_TIMEOUT_SECONDS,
-    DEFAULT_VL_MODE,
-    STRATEGY_CHOICES,
-    VL_MODES,
-    __version__,
-)
+from paperless_paddleocr import CHOICE_OPTIONS, DEFAULT_TIMEOUT_SECONDS, __version__
 from paperless_paddleocr.env import env_choice, env_int, env_str
 
 logger = logging.getLogger("paperless.parsing.paddleocr")
@@ -126,23 +117,12 @@ class PaperlessPaddleParser(RasterisedDocumentParser):
         self.log = logger
 
         # Plugin-specific env vars, read once per parser instance.
-        self._content_format: str = env_choice(
-            "PAPERLESS_PADDLEOCR_CONTENT_FORMAT",
-            CONTENT_FORMATS,
-            DEFAULT_CONTENT_FORMAT,
-        )
-        self._strategy: str = env_choice(
-            "PAPERLESS_PADDLEOCR_MULTI_LANG_STRATEGY",
-            STRATEGY_CHOICES,
-            DEFAULT_STRATEGY,
-        )
+        self._choices: dict[str, str] = {
+            option: env_choice(variable, choices, default)
+            for option, variable, choices, default in CHOICE_OPTIONS
+        }
         self._servers: str = env_str("PAPERLESS_PADDLEOCR_SERVERS")
         self._timeout: int = env_int("PAPERLESS_PADDLEOCR_TIMEOUT", DEFAULT_TIMEOUT_SECONDS)
-        self._vl_mode: str = env_choice(
-            "PAPERLESS_PADDLEOCR_VL_MODE",
-            VL_MODES,
-            DEFAULT_VL_MODE,
-        )
 
     def construct_ocrmypdf_parameters(
         self,
@@ -175,11 +155,10 @@ class PaperlessPaddleParser(RasterisedDocumentParser):
             )
 
         # A user arg keeps precedence over these environment values.
-        args.setdefault("paddle_content_format", self._content_format)
-        args.setdefault("paddle_multi_lang_strategy", self._strategy)
+        for option, value in self._choices.items():
+            args.setdefault(option, value)
         args.setdefault("paddle_servers", self._servers)
         args.setdefault("paddle_timeout", self._timeout)
-        args.setdefault("paddle_vl_mode", self._vl_mode)
         # Set after the user arguments, so that the report lies where
         # extract_text looks for it.
         if self.settings.mode == ModeChoices.REDO:
