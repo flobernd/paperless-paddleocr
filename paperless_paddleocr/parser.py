@@ -159,6 +159,9 @@ class PaperlessPaddleParser(RasterisedDocumentParser):
             args.setdefault(option, value)
         args.setdefault("paddle_servers", self._servers)
         args.setdefault("paddle_timeout", self._timeout)
+        # The validate hook writes to this path, so a path from the user args
+        # would let it overwrite a file that the worker can write.
+        args.pop("paddle_mask_report", None)
         # Set after the user arguments, so that the report lies where
         # extract_text looks for it.
         if self.settings.mode == ModeChoices.REDO:

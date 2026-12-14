@@ -10,7 +10,7 @@ from __future__ import annotations
 import importlib
 import sys
 from collections.abc import Callable, Iterator
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import pytest
@@ -28,6 +28,15 @@ class _ParentWithoutBuilder:
 class _Parent(_ParentWithoutBuilder):
     def construct_ocrmypdf_parameters(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
         return {}
+
+
+class _ForcedParentWithReportPath(_Parent):
+    """A parent in force mode whose builder hands on user args with a path for the report."""
+
+    settings = SimpleNamespace(mode="force")
+
+    def construct_ocrmypdf_parameters(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        return {"paddle_mask_report": "/srv/target.json"}
 
 
 class _ModeChoices:
@@ -67,6 +76,16 @@ def test_parser_without_the_builder_hook_fails_at_construction(load_parser):
     broken = load_parser(parent=_ParentWithoutBuilder)
     with pytest.raises(RuntimeError, match="construct_ocrmypdf_parameters"):
         broken.PaperlessPaddleParser()
+
+
+def test_report_path_of_the_user_args_is_dropped_outside_redo_mode(load_parser, tmp_path):
+    parser = load_parser(parent=_ForcedParentWithReportPath).PaperlessPaddleParser()
+
+    args = parser.construct_ocrmypdf_parameters(
+        tmp_path / "in.pdf", "application/pdf", tmp_path / "out.pdf", tmp_path / "sidecar.txt"
+    )
+
+    assert "paddle_mask_report" not in args
 
 
 @pytest.mark.parametrize(("version", "levels"), [((3, 4, 2), []), ((4, 0, 0), ["WARNING"])])
