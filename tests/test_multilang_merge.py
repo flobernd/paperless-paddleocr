@@ -163,6 +163,23 @@ def test_winner_orders_the_winning_page_as_a_single_pass_does(tmp_path, make_stu
     assert out_text.read_text(encoding="utf-8") == "B\nC\nA"
 
 
+def test_merged_line_carries_the_slope_of_its_word_bottoms(tmp_path, make_stub):
+    from lxml import html
+
+    passes = [
+        _pruned(
+            ("a", (0, 10, 40, 30), 0.9),
+            ("b", (50, 6, 90, 26), 0.9),
+            ("c", (100, 2, 140, 22), 0.9),
+        ),
+        _pruned(),
+    ]
+    out_hocr, _, _ = _generate(tmp_path, make_stub, "merge", passes)
+    [line] = html.parse(str(out_hocr)).findall('.//{*}span[@class="ocr_line"]')
+    # The bottom edges climb 4 px over the 50 px between the word centres.
+    assert "; baseline -0.080000 " in line.get("title")
+
+
 def test_merged_hocr_groups_words_into_lines(tmp_path):
     from lxml import html
 

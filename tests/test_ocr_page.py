@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from stub_paddleocr import fixture_answer
 
 from paperless_paddleocr.paddle_engine.hocr import render_hocr
@@ -60,3 +61,19 @@ def test_line_without_token_fields_takes_the_words_of_its_text():
         x0, y0, x1, y1 = word.box
         assert 100 <= x0 < x1 <= 300
         assert 100 <= y0 < y1 <= 140
+
+
+def test_line_baseline_follows_its_token_boxes():
+    pruned = {
+        "rec_texts": ["a b c"],
+        "rec_scores": [0.9],
+        "rec_polys": [[[0, 2], [140, 2], [140, 30], [0, 30]]],
+        "text_word": [["a ", "b ", "c"]],
+        "text_word_boxes": [[[0, 10, 40, 30], [50, 6, 90, 26], [100, 2, 140, 22]]],
+    }
+
+    built = build_page(pruned, 200, 100, "en")
+
+    [line] = [line for block in built.page.blocks for line in block.lines]
+    # The bottom edges climb 4 px over the 50 px between the token centres.
+    assert line.baseline[0] == pytest.approx(-0.08)
