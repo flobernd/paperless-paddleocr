@@ -1,10 +1,10 @@
-"""layout_page turns layoutParsingResults[0] of a layout answer into a page with its plain text and markdown."""
+"""The builders turn layoutParsingResults[0] of PaddleOCR-VL answers into a page with its plain text and markdown."""
 
 from __future__ import annotations
 
 from stub_paddleocr import fixture_answer
 
-from paperless_paddleocr.paddle_engine.vl_page import layout_page
+from paperless_paddleocr.paddle_engine.vl_page import combined_page, layout_page, spotting_page
 
 
 def test_paragraph_block_fills_the_lines_its_shape_gives():
@@ -80,3 +80,137 @@ def test_markdown_leaves_out_the_image_link():
     built = layout_page(result, 200, 200, "en")
 
     assert built.markdown == "# Title\n\nBody text.\n\nEnd."
+
+
+def test_spotting_item_gives_one_line_of_its_words():
+    result = {
+        "prunedResult": {
+            "spotting_res": {
+                "rec_texts": ["Paperless servat omnia documenta"],
+                "rec_polys": [[[100, 202], [500, 200], [502, 240], [100, 242]]],
+            }
+        }
+    }
+
+    built = spotting_page(result, 1000, 1000, "en")
+
+    [block] = built.page.blocks
+    [line] = block.lines
+    assert line.box == (100, 200, 502, 242)
+    assert [word.text for word in line.words] == ["Paperless", "servat", "omnia", "documenta"]
+    assert all(
+        100 <= x0 <= x1 <= 502 and 200 <= y0 <= y1 <= 242
+        for x0, y0, x1, y1 in (word.box for word in line.words)
+    )
+    assert built.text == "Paperless servat omnia documenta"
+
+
+def test_spotting_answer_without_spotting_res_has_no_line():
+    result = {"prunedResult": {"parsing_res_list": []}}
+
+    built = spotting_page(result, 1000, 1000, "en")
+
+    assert built.page.blocks == []
+    assert built.text == ""
+
+
+def test_combined_block_without_a_line_takes_estimated_lines():
+    layout = {
+        "prunedResult": {
+            "parsing_res_list": [
+                {
+                    "block_label": "text",
+                    "block_content": "Upper block",
+                    "block_bbox": [100, 100, 600, 140],
+                },
+                {
+                    "block_label": "text",
+                    "block_content": "Lower block",
+                    "block_bbox": [100, 500, 600, 540],
+                },
+            ]
+        },
+        "markdown": {"text": "Upper block\n\nLower block"},
+    }
+    spotting = {
+        "prunedResult": {
+            "spotting_res": {
+                "rec_texts": ["Upper line"],
+                "rec_polys": [[[110, 105], [590, 105], [590, 135], [110, 135]]],
+            }
+        }
+    }
+
+    built = combined_page(layout, spotting, 1000, 1000, "en")
+
+    assert [
+        (block.box, [(line.text, line.box) for line in block.lines]) for block in built.page.blocks
+    ] == [
+        ((100, 100, 600, 140), [("Upper line", (110, 105, 590, 135))]),
+        ((100, 500, 600, 540), [("Lower block", (100, 500, 600, 540))]),
+    ]
+
+
+def test_combined_line_in_no_block_comes_last_and_stays_out_of_the_text():
+    layout = {
+        "prunedResult": {
+            "parsing_res_list": [
+                {
+                    "block_label": "text",
+                    "block_content": "Upper block",
+                    "block_bbox": [100, 100, 600, 140],
+                },
+            ]
+        },
+        "markdown": {"text": "Upper block"},
+    }
+    spotting = {
+        "prunedResult": {
+            "spotting_res": {
+                "rec_texts": ["Upper line", "Stray line"],
+                "rec_polys": [
+                    [[110, 105], [590, 105], [590, 135], [110, 135]],
+                    [[100, 800], [600, 800], [600, 840], [100, 840]],
+                ],
+            }
+        }
+    }
+
+    built = combined_page(layout, spotting, 1000, 1000, "en")
+
+    assert [line.text for block in built.page.blocks for line in block.lines] == [
+        "Upper line",
+        "Stray line",
+    ]
+    assert built.text == "Upper block"
+
+
+def test_combined_table_block_reads_its_cells_row_by_row():
+    layout = fixture_answer("layout")["result"]["layoutParsingResults"][0]
+    spotting = fixture_answer("spotting")["result"]["layoutParsingResults"][0]
+
+    built = combined_page(layout, spotting, 1654, 2339, "en")
+
+    [table] = [block for block in built.page.blocks if block.box == (147, 686, 1472, 1011)]
+    assert [line.text for line in table.lines] == [
+        "Quarter",
+        "Visits",
+        "Parts(EUR)",
+        "Labour(EUR)",
+        "Q1",
+        "12",
+        "1,480.50",
+        "3,200.00",
+        "Q2",
+        "9",
+        "960.00",
+        "2,410.75",
+        "Q3",
+        "14",
+        "2,115.20",
+        "3,890.00",
+        "Q4",
+        "11",
+        "1,302.10",
+        "2,975.40",
+    ]

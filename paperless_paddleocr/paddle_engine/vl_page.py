@@ -2,7 +2,8 @@
 
 A layout answer gives the text and the box of each block of the page, and no line or word
 geometry. The lines of a block are estimated from the length of its text and the shape of its
-box, and the words of each line are spread across the line.
+box, and the words of each line are spread across the line. A spotting answer gives the text and
+the box of each line, and the words of each line are spread across its box.
 """
 
 from __future__ import annotations
@@ -12,8 +13,16 @@ import re
 from html.parser import HTMLParser
 from typing import Any
 
-from paperless_paddleocr.paddle_engine.geometry import BBox
-from paperless_paddleocr.paddle_engine.hocr import Block, BuiltPage, Line, Page, words_from_text
+from paperless_paddleocr.paddle_engine.geometry import BBox, poly_to_bbox
+from paperless_paddleocr.paddle_engine.hocr import (
+    Block,
+    BuiltPage,
+    Line,
+    Page,
+    order_page,
+    words_from_text,
+)
+from paperless_paddleocr.paddle_engine.layout import group_into_lines, reading_blocks
 
 #: PaddleOCR-VL returns no confidence for a word, and the text layer needs an ``x_wconf``.
 VL_CONFIDENCE = 95
@@ -33,17 +42,82 @@ _IMAGE_LINK = re.compile(r"!\[[^\]]*\]\(imgs/[^)]*\)\n*")
 
 def layout_page(result: dict[str, Any], width: int, height: int, lang: str) -> BuiltPage:
     """The page of a layout answer: blocks in list order, estimated lines, its plain text and markdown."""
+    return _blocks_page(result, [], width, height, lang)
+
+
+def spotting_page(result: dict[str, Any], width: int, height: int, lang: str) -> BuiltPage:
+    """The page of a spotting answer: one line for each item, ordered by order_page, without markdown."""
     page = Page(width=width, height=height, lang=lang, ocr_system=_OCR_SYSTEM)
-    texts: list[str] = []
-    for block in result["prunedResult"]["parsing_res_list"]:
-        table = block["block_label"] == "table"
-        lines = _reading_lines(block["block_content"], table=table)
-        if not lines:
+    page.blocks = [Block(box=line.box, lines=[line]) for line in _spotting_lines(result)]
+    return BuiltPage(page=page, text=order_page(page))
+
+
+def combined_page(
+    layout: dict[str, Any], spotting: dict[str, Any], width: int, height: int, lang: str
+) -> BuiltPage:
+    """The spotting lines in the blocks of the layout answer, with its plain text and markdown."""
+    return _blocks_page(layout, _spotting_lines(spotting), width, height, lang)
+
+
+def _spotting_lines(result: dict[str, Any]) -> list[Line]:
+    """A line for each item of a spotting answer with more than white space, at its polygon."""
+    pruned = result["prunedResult"]
+    # The server empties the items of a page image of one colour, such as an empty page of a
+    # PDF, and its JSON writer then leaves the field out.
+    if "spotting_res" not in pruned:
+        return []
+    spotting = pruned["spotting_res"]
+    lines: list[Line] = []
+    for text, poly in zip(spotting["rec_texts"], spotting["rec_polys"], strict=True):
+        if not text.strip():
             continue
-        x0, y0, x1, y1 = block["block_bbox"]
-        box = (int(x0), int(y0), int(x1), int(y1))
-        page.blocks.append(Block(box=box, lines=_estimated_lines(box, lines, table=table)))
-        texts.append("\n".join(lines))
+        box = poly_to_bbox(poly)
+        words = words_from_text(text, box, VL_CONFIDENCE)
+        lines.append(Line(box=box, confidence=VL_CONFIDENCE, text=text, words=words))
+    return lines
+
+
+def _blocks_page(
+    result: dict[str, Any], spotted: list[Line], width: int, height: int, lang: str
+) -> BuiltPage:
+    """The blocks of a layout answer in list order, each with the spotted lines whose center it holds.
+
+    A block with text and no such line takes the lines that its text is estimated to fill. A
+    spotted line in no block follows the blocks in a block of its own, and the plain text leaves
+    it out.
+    """
+    page = Page(width=width, height=height, lang=lang, ocr_system=_OCR_SYSTEM)
+    blocks = result["prunedResult"]["parsing_res_list"]
+    boxes: list[BBox] = [
+        (int(x0), int(y0), int(x1), int(y1))
+        for x0, y0, x1, y1 in (block["block_bbox"] for block in blocks)
+    ]
+    held: list[list[Line]] = [[] for _ in blocks]
+    stray: list[Line] = []
+    for line in spotted:
+        cx = (line.box[0] + line.box[2]) / 2
+        cy = (line.box[1] + line.box[3]) / 2
+        for (x0, y0, x1, y1), lines in zip(boxes, held, strict=True):
+            if x0 <= cx <= x1 and y0 <= cy <= y1:
+                lines.append(line)
+                break
+        else:
+            stray.append(line)
+    texts: list[str] = []
+    for block, box, lines in zip(blocks, boxes, held, strict=True):
+        table = block["block_label"] == "table"
+        reading = _reading_lines(block["block_content"], table=table)
+        if reading:
+            texts.append("\n".join(reading))
+        if lines:
+            # reading_blocks would split rows that share a wide gap into columns, and so read
+            # a table down its columns.
+            rows = group_into_lines(lines, bbox_of=lambda line: line.box)
+            page.blocks.append(Block(box=box, lines=[line for row in rows for line in row]))
+        elif reading:
+            page.blocks.append(Block(box=box, lines=_estimated_lines(box, reading, table=table)))
+    for group in reading_blocks(stray, bbox_of=lambda line: line.box):
+        page.blocks.extend(Block(box=line.box, lines=[line]) for row in group for line in row)
     markdown = _IMAGE_LINK.sub("", result["markdown"]["text"]).strip()
     return BuiltPage(page=page, text="\n\n".join(texts), markdown=markdown or None)
 
