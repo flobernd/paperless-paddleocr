@@ -119,7 +119,7 @@ class PaddleOCREngine(OcrEngine):
         try:
             return deskew.estimate_skew(input_file)
         except Exception:
-            log.exception("Deskew estimation failed for %s; skipping deskew.", input_file)
+            log.exception("Deskew estimation failed for %s. The page is not deskewed.", input_file)
             return 0.0
 
     @staticmethod
