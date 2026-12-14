@@ -25,7 +25,7 @@ from paperless_paddleocr import (
     DEFAULT_VL_MODE,
     __version__,
 )
-from paperless_paddleocr.paddle_engine import client, merge, ocr_page, pdf, vl_page
+from paperless_paddleocr.paddle_engine import client, merge, ocr_page, osd, pdf, vl_page
 from paperless_paddleocr.paddle_engine.hocr import BuiltPage, write_document
 from paperless_paddleocr.paddle_engine.servers import Server, parse_servers
 
@@ -98,9 +98,8 @@ class PaddleOCREngine(OcrEngine):
 
     @staticmethod
     def get_orientation(input_file: Path, options: Any) -> OrientationConfidence:
-        from paperless_paddleocr.paddle_engine import orientation
-
-        return orientation.get_orientation(input_file)
+        angle, confidence = osd.detect_orientation(input_file)
+        return OrientationConfidence(angle=angle, confidence=confidence)
 
     @staticmethod
     def get_deskew(input_file: Path, options: Any) -> float:
