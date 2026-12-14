@@ -13,6 +13,7 @@ from PIL import Image
 from stub_paddleocr import vl_answer
 
 from paperless_paddleocr.paddle_engine import PaddleOCREngine
+from paperless_paddleocr.paddle_engine.client import ServerError
 
 #: The size of the page of the saved answers.
 SAVED_WIDTH, SAVED_HEIGHT = 1654, 2339
@@ -192,6 +193,19 @@ def test_page_without_markdown_stores_its_plain_text(
     )
 
     assert re.fullmatch(expected, sidecar, re.DOTALL), sidecar
+
+
+def test_timeout_option_limits_the_wait_for_a_server(tmp_path, stub):
+    stub.delay = 2.0
+
+    with pytest.raises(ServerError, match="PAPERLESS_PADDLEOCR_TIMEOUT"):
+        _generate(
+            tmp_path,
+            stub.url("/v2/models/ocr/infer"),
+            width=SAVED_WIDTH,
+            height=SAVED_HEIGHT,
+            paddle_timeout=1,
+        )
 
 
 def test_hocr_carries_the_first_language_code(tmp_path, stub, make_stub):
