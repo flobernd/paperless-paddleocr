@@ -26,7 +26,12 @@ _REQUEST_FIELDS = {
         "prettifyMarkdown": False,
         "returnMarkdownImages": False,
     },
-    "spotting": {**_PAGE_FIELDS, "useLayoutDetection": False, "promptLabel": "spotting"},
+    "spotting": {
+        **_PAGE_FIELDS,
+        "useLayoutDetection": False,
+        "promptLabel": "spotting",
+        "maxNewTokens": 8192,
+    },
 }
 
 #: A layout answer whose list order puts the lower block first.

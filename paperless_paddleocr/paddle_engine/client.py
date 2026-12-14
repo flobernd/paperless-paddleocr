@@ -45,6 +45,10 @@ def spotting_result(server: Server, image: bytes, timeout: float) -> dict[str, A
             "returnMarkdownImages": False,
             "useLayoutDetection": False,
             "promptLabel": "spotting",
+            # The server's default of 4096 new tokens cuts off the last lines of a page of
+            # 150 lines with no error. The vLLM server of PaddleOCR 3.8.0 allows 16384 tokens
+            # for the prompt, which holds the image tokens of the page, and the answer together.
+            "maxNewTokens": 8192,
         },
     )
     return _post(server, body, timeout, ("result", "layoutParsingResults", 0))
