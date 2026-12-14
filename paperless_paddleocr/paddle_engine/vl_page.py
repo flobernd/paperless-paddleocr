@@ -105,8 +105,10 @@ def _blocks_page(
             stray.append(line)
     texts: list[str] = []
     for block, box, lines in zip(blocks, boxes, held, strict=True):
-        table = block["block_label"] == "table"
-        reading = _reading_lines(block["block_content"], table=table)
+        content = block["block_content"]
+        table_rows = _table_rows(content) if block["block_label"] == "table" else None
+        table = table_rows is not None
+        reading = table_rows if table_rows is not None else _text_lines(content)
         if reading:
             texts.append("\n".join(reading))
         if lines:
@@ -122,15 +124,23 @@ def _blocks_page(
     return BuiltPage(page=page, text="\n\n".join(texts), markdown=markdown or None)
 
 
-def _reading_lines(content: str, *, table: bool) -> list[str]:
-    if table:
-        parser = _TableRows()
-        parser.feed(content)
-        parser.close()
-        rows = (" ".join(cell for cell in map(str.strip, row) if cell) for row in parser.rows)
-    else:
-        rows = (line.strip() for line in content.splitlines())
+def _table_rows(content: str) -> list[str] | None:
+    """The text of each row of the HTML table of a table block, or None where it holds no cell.
+
+    The server keeps the answer of the model as the content of a table block when the answer
+    holds no table cell, and that content is read as the text of each other block.
+    """
+    parser = _TableRows()
+    parser.feed(content)
+    parser.close()
+    if not any(parser.rows):
+        return None
+    rows = (" ".join(cell for cell in map(str.strip, row) if cell) for row in parser.rows)
     return [row for row in rows if row]
+
+
+def _text_lines(content: str) -> list[str]:
+    return [line for line in map(str.strip, content.splitlines()) if line]
 
 
 class _TableRows(HTMLParser):

@@ -52,6 +52,36 @@ def test_table_block_gives_one_line_for_each_row():
     assert [line.text for line in table.lines] == rows
 
 
+def test_table_block_without_a_cell_reads_its_content_as_text():
+    result = {
+        "prunedResult": {
+            "parsing_res_list": [
+                {
+                    "block_label": "table",
+                    "block_content": "<table><tr><td></td><td> </td></tr></table>",
+                    "block_bbox": [0, 0, 100, 20],
+                },
+                {
+                    "block_label": "table",
+                    "block_content": "one two three four five six seven eight",
+                    "block_bbox": [0, 40, 100, 160],
+                },
+            ]
+        },
+        "markdown": {"text": ""},
+    }
+
+    built = layout_page(result, 200, 200, "en")
+
+    assert [(line.text, line.box) for block in built.page.blocks for line in block.lines] == [
+        ("one two", (0, 40, 64, 70)),
+        ("three four", (0, 70, 91, 100)),
+        ("five six", (0, 100, 73, 130)),
+        ("seven eight", (0, 130, 100, 160)),
+    ]
+    assert built.text == "one two three four five six seven eight"
+
+
 def test_blank_block_gives_no_text_and_no_block():
     result = {
         "prunedResult": {
