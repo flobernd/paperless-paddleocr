@@ -466,12 +466,13 @@ order of the list:
 - `merge`: NMS-merge the word boxes of all passes. A word with a letter or a digit goes before a word of punctuation
   alone, and the confidence orders the words of each kind. In the same test run, the stored content held each line of
   the Russian and the mixed page as written. A word that a server whose model lacks the script of a line reads as
-  letters of another script holds letters too, so it can win on its confidence. A word of that server that overlaps no
-  word of the other pass stays beside the words of the line: on the page with numbers, the first line read
-  `Счёт № No 2026-0412 от 0T 14.03.2026`, with the words `No` and `0T` of the server of the SDK beside `№` and `от`.
-  `merge` also doubled a word on two pages, `et` in the third line of the Latin page (`labore et et dolore`) and the `4`
-  of the amount on the page with numbers (`Сумма к оплате: 4 4 250,00 руб.`). The line of the Latin name on that page
-  held a second colon after `Получатель:` and the same two Cyrillic `е` as under `winner`.
+  letters of another script holds letters too, so it can win on its confidence. A word of that server whose box shares
+  less than half of the joint area with each box of the other pass stays beside the words of the line: on the page with
+  numbers, the first line read `Счёт № No 2026-0412 от 0T 14.03.2026`, with the words `No` and `0T` of the server of the
+  SDK beside `№` and `от`. `merge` also doubled a word on two pages, `et` in the third line of the Latin page
+  (`labore et et dolore`) and the `4` of the amount on the page with numbers (`Сумма к оплате: 4 4 250,00 руб.`). The
+  line of the Latin name on that page held a second colon after `Получатель:` and the same two Cyrillic `е` as under
+  `winner`.
 
 The setting has nothing to combine with one entry, and a `vl` entry is the only entry of its list.
 
