@@ -68,7 +68,7 @@ def winner(per_pass_words: dict[str, list[Word]]) -> str:
     score of its pass.
     """
     scores = {
-        url: sum(w.confidence * sum(ch.isalnum() for ch in w.text) for w in words)
+        url: sum(w.confidence * _alnum_count(w.text) for w in words)
         for url, words in per_pass_words.items()
     }
     winner_url = max(scores, key=lambda url: scores[url])
@@ -114,6 +114,10 @@ def _iou(a: BBox, b: BBox) -> float:
     return inter / (area_a + area_b - inter)
 
 
+def _alnum_count(text: str) -> int:
+    return sum(ch.isalnum() for ch in text)
+
+
 def _blocks_to_text(blocks: list[list[list[Word]]]) -> str:
     """Render reading-ordered blocks to plain text.
 
@@ -147,7 +151,7 @@ def _nms_merge(words: list[Word]) -> list[Word]:
     # as the other server gives the line. Ranking each word with a letter or a
     # digit first keeps the line.
     for candidate in sorted(
-        words, key=lambda w: (any(ch.isalnum() for ch in w.text), w.confidence), reverse=True
+        words, key=lambda w: (_alnum_count(w.text) > 0, w.confidence), reverse=True
     ):
         _x0, y0, _x1, y1 = candidate.box
         touched = range(min(y0, y1) // _NMS_BAND_PX, max(y0, y1) // _NMS_BAND_PX + 1)
