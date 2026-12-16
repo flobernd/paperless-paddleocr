@@ -360,6 +360,15 @@ def test_reading_blocks_column_beside_a_box_atop_its_left_neighbour_reads_whole(
     assert reading_blocks(left + right, bbox_of=_box) == [_lines(left), _lines(right)]
 
 
+def test_reading_blocks_box_beside_three_lines_reads_by_column():
+    # The box shares a row with the third line, and that row overlaps the rows of the first two
+    # lines. The row of the first line is no neighbour of it, so it gives evidence only through
+    # an overlapping row further down, and the gutter needs all three evidence rows.
+    box = (0, 0, 200, 80)
+    lines = _column(320, 520, 3)
+    assert reading_blocks([box, *lines], bbox_of=_box) == [[[box]], _lines(lines)]
+
+
 def test_reading_blocks_two_blocks_above_a_form_read_as_blocks():
     # The form stands 1.5 line heights below the blocks, so the strip between the blocks runs
     # on over its five rows, and the four rows of running text of each side are under half of
