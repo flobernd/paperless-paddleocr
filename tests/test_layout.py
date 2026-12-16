@@ -121,7 +121,7 @@ def test_reading_blocks_empty_and_single():
 
 
 def test_reading_blocks_two_columns():
-    items, left, right = _two_col_rows(3)
+    items, left, right = _two_col_rows(4)
     assert reading_blocks(items, bbox_of=_box) == [left, right]
 
 
@@ -141,16 +141,12 @@ def test_reading_blocks_full_width_title_precedes_columns():
     assert blocks == [[[title]], left, right]
 
 
-def test_reading_blocks_tolerates_a_gutter_straddling_row_inside_a_band():
-    items, _, _ = _two_col_rows(4)
-    straddler_row = [(0, 120, 160, 140), (150, 120, 250, 140), (240, 120, 400, 140)]
-    more, _, _ = _two_col_rows(4, y_start=150)
-    blocks = reading_blocks(items + straddler_row + more, bbox_of=_box)
-    # One left block and one right block. The straddling middle word joins a
-    # column by its x-centre.
-    assert len(blocks) == 2
-    flat = [w for block in blocks for line in block for w in line]
-    assert set(flat) == set(items + straddler_row + more)
+def test_reading_blocks_row_across_a_gutter_ends_the_columns_above_it():
+    upper, upper_left, upper_right = _two_col_rows(4)
+    across = [(0, 120, 160, 140), (150, 120, 250, 140), (240, 120, 400, 140)]
+    lower, lower_left, lower_right = _two_col_rows(4, y_start=150)
+    blocks = reading_blocks(upper + across + lower, bbox_of=_box)
+    assert blocks == [upper_left, upper_right, [across], lower_left, lower_right]
 
 
 def test_reading_blocks_short_side_by_side_run_stays_flow():

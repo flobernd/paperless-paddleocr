@@ -21,8 +21,8 @@ def _letter_page() -> dict[str, Any]:
     regions: list[tuple[str, tuple[int, int, int, int]]] = []
     for i in range(3):
         y0, y1 = i * 30, i * 30 + 20
-        regions.append((f"sender{i + 1}", (0, y0, 160, y1)))
-        regions.append((f"recipient{i + 1}", (240, y0, 400, y1)))
+        regions.append((f"sender{i + 1}", (0, y0, 140, y1)))
+        regions.append((f"recipient{i + 1}", (260, y0, 400, y1)))
     for i in range(3):
         y0, y1 = 130 + i * 30, 150 + i * 30
         regions.append((f"body{i + 1}", (0, y0, 400, y1)))

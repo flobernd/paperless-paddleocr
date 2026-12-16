@@ -138,8 +138,8 @@ def _blocks_page(
     parts = _block_parts(blocks, readings, boxes, held)
     for box, lines, part, table in zip(boxes, held, parts, tables, strict=True):
         if lines:
-            # reading_blocks would split rows that share a wide gap into columns, and so read
-            # a table down its columns.
+            # reading_blocks cuts a run of rows at a gutter between two sides of running
+            # text, and so reads a table whose cells hold such text down its columns.
             rows = group_into_lines(lines, bbox_of=lambda line: line.box)
             page.blocks.append(Block(box=box, lines=[line for row in rows for line in row]))
         elif part:

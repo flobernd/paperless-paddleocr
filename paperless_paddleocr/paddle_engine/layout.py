@@ -6,22 +6,25 @@ page. This module rebuilds the reading structure: which items share a line,
 which lines form a column within a vertical band, and the order to read them
 in.
 
-The algorithm is adapted from Tesseract's ``textord/makerow.cpp``
-row-finding, operating on the boxes of words, lines or blocks rather than on
-connected-component blobs. The public functions are generic over the
-caller's item type through ``bbox_of(item) -> BBox``, which gives the
-axis-aligned box of an item, so :mod:`hocr`, :mod:`merge` and
-:mod:`vl_page` need no shared base class.
+The rows follow the row-finding of Tesseract's ``textord/makerow.cpp``,
+operating on the boxes of words, lines or blocks rather than on
+connected-component blobs. The columns come from the gutters of the page: a
+gutter is a strip of white space between two columns of running text over a
+run of rows, and :func:`reading_blocks` states what makes a strip a gutter.
+The public functions are generic over the caller's item type through
+``bbox_of(item) -> BBox``, which gives the axis-aligned box of an item, so
+:mod:`hocr`, :mod:`merge` and :mod:`vl_page` need no shared base class.
 """
 
 from __future__ import annotations
 
-import bisect
+import statistics
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from itertools import pairwise
 from typing import Any
 
-from paperless_paddleocr.paddle_engine.geometry import BBox, union_boxes
+from paperless_paddleocr.paddle_engine.geometry import BBox
 
 #: A word's vertical band may stick out of its row's band by this fraction
 #: of the row height and still join it. Tesseract ``textord_overlap_x``.
@@ -34,18 +37,6 @@ REASSIGN_TOLERANCE = 0.5
 #: Two rows merge when their mean baselines sit within this fraction of the
 #: shorter row's height.
 MERGE_TOLERANCE = 0.5
-
-#: Minimum gutter width as a fraction of the page text span. A share of 4%
-#: skips the gaps inside justified paragraphs and catches real columns.
-MIN_GUTTER_RATIO = 0.04
-
-#: Absolute floor for a gutter width, in pixels.
-MIN_GUTTER_PX = 8
-
-
-def gutter_width(span_x0: int, span_x1: int) -> int:
-    """Gap a column gutter must reach for text spanning ``[span_x0, span_x1]``."""
-    return max(MIN_GUTTER_PX, int((span_x1 - span_x0) * MIN_GUTTER_RATIO))
 
 
 def fit_baseline(points: Sequence[tuple[float, float]]) -> tuple[float, float]:
@@ -259,154 +250,259 @@ def group_into_lines[T](
     return [[s.item for s in row] for row in _group_spans(items, bbox_of)]
 
 
-def _row_whitespace(
-    row: list[_Span],
-    span_x0: int,
-    span_x1: int,
-) -> list[tuple[float, float]]:
-    """X-intervals within ``[span_x0, span_x1]`` covered by no word in ``row``."""
-    covered = sorted((s.bbox[0], s.bbox[2]) for s in row)
-    gaps: list[tuple[float, float]] = []
-    cursor: float = span_x0
-    for x0, x1 in covered:
-        if x0 > cursor:
-            gaps.append((cursor, float(x0)))
-        cursor = max(cursor, float(x1))
-    if cursor < span_x1:
-        gaps.append((cursor, float(span_x1)))
-    return gaps
+#: Two items of a row whose gap is under this fraction of the height of the taller one belong to
+#: one run of text, as two words of a line do, so the gap between two words of a headline is
+#: measured against the headline. A gutter is at least this many line heights wide.
+MIN_GAP_RATIO = 0.6
 
+#: Absolute floor for a gutter width, in pixels.
+MIN_GUTTER_PX = 8
 
-#: A run of rows must be at least this long before a shared gap is trusted
-#: as a column gutter. Shorter runs are more likely justified text or tables.
+#: White space of this many line heights between two rows ends a strip, so a line that stands
+#: apart below two blocks, such as the subject below two address blocks, reads after both.
+STRIP_BREAK_RATIO = 2.0
+
+#: The text on the right of an evidence row starts within this many line heights of the strip.
+#: The lines of a column start at one left edge, while the gaps between the words of justified
+#: text start anywhere.
+EDGE_TOLERANCE = 0.5
+
+#: A strip needs this many evidence rows to be a gutter, whatever its width.
 MIN_BAND_ROWS = 3
 
-#: Fraction of a band's rows allowed to intrude into its gutter (full-width
-#: titles, gutter-straddling words) without ending the band.
-BAND_INTRUDER_RATIO = 0.1
+#: The width of a gutter in line heights times the count of its evidence rows reaches this
+#: floor, because a wide gap is rare by chance over a few rows and a narrow one over many.
+EVIDENCE_FLOOR = 16.0
+
+#: A row of running text holds runs of text at least this many line heights long together,
+#: longer than most labels, numbers and dates.
+RUNNING_TEXT_LENGTH = 5.0
+
+#: A row of running text has runs that cover at least this share of the row from the start of
+#: its first run to the end of its last, a share that the cells of a table row with three
+#: columns or more stay under.
+RUNNING_TEXT_FILL = 0.5
+
+#: A side of a gutter holds running text where at least this share of its rows does, so the
+#: short last line of a paragraph does not keep a column from being cut.
+RUNNING_TEXT_ROWS = 0.5
+
+#: Two items of a row whose gap is under this fraction of the height of the taller one belong
+#: to one joined run, as the words of a justified line do, while the cells of a table row
+#: stand further apart.
+RUNNING_TEXT_JOIN = 1.5
+
+#: A side of a gutter holds running text only where at least this share of its rows holds a
+#: joined run of RUNNING_TEXT_LENGTH line heights. The cells of half a table row can add up
+#: to that length, and a justified line of a few long words can leave gaps as wide as those
+#: of a table, so a share of the rows tells a column of text from half a table.
+RUNNING_TEXT_JOINED_ROWS = 0.25
 
 
-def _wide_gaps(
-    row: list[_Span],
-    span_x0: int,
-    span_x1: int,
-    min_gutter: int,
-) -> list[tuple[float, float]]:
-    return [(a, b) for a, b in _row_whitespace(row, span_x0, span_x1) if (b - a) >= min_gutter]
+@dataclass(frozen=True)
+class _Gutter:
+    """A strip of white space over ``rows[top:bottom]`` from ``lo`` to ``hi``.
 
-
-def _intersect_gaps(
-    a: list[tuple[float, float]],
-    b: list[tuple[float, float]],
-    min_gutter: int,
-) -> list[tuple[float, float]]:
-    out: list[tuple[float, float]] = []
-    for a0, a1 in a:
-        for b0, b1 in b:
-            lo, hi = max(a0, b0), min(a1, b1)
-            if hi - lo >= min_gutter:
-                out.append((lo, hi))
-    return out
-
-
-def _split_bands(
-    rows: list[list[_Span]],
-    row_gaps: list[list[tuple[float, float]]],
-    min_gutter: int,
-) -> list[tuple[list[list[_Span]], list[tuple[float, float]] | None]]:
-    """Partition rows into (rows, gutters) bands, top to bottom.
-
-    A band is a maximal run of consecutive rows whose wide gaps share a
-    common interval. Rows outside any band come back with ``None`` gutters
-    and read as full-width flow. An occasional intruding row (title,
-    straddling word) is absorbed when the gap resumes on the very next row,
-    up to BAND_INTRUDER_RATIO of the band.
+    ``evidence`` counts its evidence rows.
     """
-    bands: list[tuple[list[list[_Span]], list[tuple[float, float]] | None]] = []
-    flow: list[list[_Span]] = []
-    i, n = 0, len(rows)
-    while i < n:
-        if not row_gaps[i]:
-            flow.append(rows[i])
-            i += 1
-            continue
-        common = row_gaps[i]
-        band = [rows[i]]
-        intruders = 0
-        j = i + 1
-        while j < n:
-            nxt = _intersect_gaps(common, row_gaps[j], min_gutter)
-            if nxt:
-                common = nxt
-                band.append(rows[j])
-                j += 1
-                continue
-            allowance = max(1, int(BAND_INTRUDER_RATIO * len(band)))
-            if (
-                j + 1 < n
-                and intruders + 1 <= allowance
-                and _intersect_gaps(common, row_gaps[j + 1], min_gutter)
-            ):
-                band.append(rows[j])
-                intruders += 1
-                j += 1
-                continue
-            break
-        if len(band) - intruders >= MIN_BAND_ROWS:
-            if flow:
-                bands.append((flow, None))
-                flow = []
-            bands.append((band, common))
-            i = j
+
+    top: int
+    bottom: int
+    lo: float
+    hi: float
+    evidence: int
+
+
+def _runs(row: list[_Span], ratio: float) -> list[tuple[float, float]]:
+    """The x ranges of the runs of text of a row, from left to right.
+
+    An item joins the run before it where its gap to that run is under ``ratio`` times the
+    larger of its height and the height of the item read just before it.
+    """
+    runs: list[tuple[float, float]] = []
+    previous_height = 0.0
+    for span in row:
+        x0, x1 = span.bbox[0], span.bbox[2]
+        if runs and x0 - runs[-1][1] < ratio * max(previous_height, span.height):
+            runs[-1] = (runs[-1][0], max(runs[-1][1], x1))
         else:
-            # Not enough evidence for columns, so retry a band from the next row.
-            flow.append(rows[i])
-            i += 1
-    if flow:
-        bands.append((flow, None))
-    return bands
+            runs.append((x0, x1))
+        previous_height = span.height
+    return runs
 
 
-def _split_band_columns(
-    band_rows: list[list[_Span]],
-    gutters: list[tuple[float, float]],
-) -> list[list[list[_Span]]]:
-    cuts = sorted((a + b) / 2.0 for a, b in gutters)
-    columns: list[list[list[_Span]]] = [[] for _ in range(len(cuts) + 1)]
-    for row in band_rows:
-        parts: list[list[_Span]] = [[] for _ in columns]
-        for span in row:
-            parts[bisect.bisect_right(cuts, span.x_center)].append(span)
-        for idx, part in enumerate(parts):
-            if part:
-                columns[idx].append(part)
-    return [col for col in columns if col]
+def _clear_parts(
+    runs: list[tuple[float, float]], lo: float, hi: float, min_width: float
+) -> list[tuple[float, float]]:
+    """The parts of the range from ``lo`` to ``hi`` into which no run reaches.
+
+    Each part is at least ``min_width`` wide, and the parts come from left to right.
+    """
+    parts: list[tuple[float, float]] = []
+    cursor = lo
+    for x0, x1 in runs:
+        if x1 <= lo:
+            continue
+        if x0 >= hi:
+            break
+        if x0 - cursor >= min_width:
+            parts.append((cursor, x0))
+        cursor = max(cursor, x1)
+    if hi - cursor >= min_width:
+        parts.append((cursor, hi))
+    return parts
+
+
+def _cross_gaps(
+    upper: list[tuple[float, float]], lower: list[tuple[float, float]], min_width: float
+) -> list[tuple[float, float]]:
+    """The gaps between a run of one of two rows and a run of the other.
+
+    Each gap is at least ``min_width`` wide, the runs of both rows leave it clear, and the gaps
+    come from left to right.
+    """
+    # Each cluster of overlapping runs keeps the row of the run that starts it and the row of
+    # the run that gives its right end.
+    clusters: list[tuple[float, float, int, int]] = []
+    for x0, x1, row in sorted([(*run, 0) for run in upper] + [(*run, 1) for run in lower]):
+        if clusters and x0 < clusters[-1][1]:
+            start, end, first, _ = clusters[-1]
+            if x1 > end:
+                clusters[-1] = (start, x1, first, row)
+        else:
+            clusters.append((x0, x1, row, row))
+    # A gap whose two edges come from one row is a gap of that row alone.
+    return [
+        (left[1], right[0])
+        for left, right in pairwise(clusters)
+        if right[0] - left[1] >= min_width and left[3] != right[2]
+    ]
+
+
+def _strips(
+    rows: list[list[_Span]], line_height: float, min_width: float
+) -> set[tuple[int, int, float, float]]:
+    """Each strip of a region as ``(top, bottom, lo, hi)``.
+
+    A strip is the range from ``lo`` to ``hi`` over ``rows[top:bottom]``, into which no run of
+    text of those rows reaches.
+    """
+    runs = [_runs(row, MIN_GAP_RATIO) for row in rows]
+    tops = [min(s.bbox[1] for s in row) for row in rows]
+    bottoms = [max(s.bbox[3] for s in row) for row in rows]
+    strips: set[tuple[int, int, float, float]] = set()
+    for top, row_runs in enumerate(runs):
+        starts = [
+            (left[1], right[0])
+            for left, right in pairwise(row_runs)
+            if right[0] - left[1] >= min_width
+        ]
+        # The lines of two columns whose baselines stand half a line height or more apart fall
+        # into rows of their own, so no row holds text on both sides of their gutter.
+        if top + 1 < len(rows) and tops[top + 1] < bottoms[top]:
+            starts += [
+                gap for gap in _cross_gaps(row_runs, runs[top + 1], min_width) if gap not in starts
+            ]
+        pending = [(top + 1, lo, hi) for lo, hi in starts]
+        queued: set[tuple[int, float, float]] = set()
+        while pending:
+            k, lo, hi = pending.pop()
+            while k < len(rows) and tops[k] - bottoms[k - 1] < STRIP_BREAK_RATIO * line_height:
+                parts = _clear_parts(runs[k], lo, hi, min_width)
+                if not parts:
+                    break
+                for part in parts[1:]:
+                    if (k + 1, *part) not in queued:
+                        queued.add((k + 1, *part))
+                        pending.append((k + 1, *part))
+                # The rows above start their text on the right at hi and are no evidence at an
+                # edge further left, so the strip as it stood is a strip of its own.
+                if any(hi - part_hi > EDGE_TOLERANCE * line_height for _, part_hi in parts):
+                    strips.add((top, k, lo, hi))
+                lo, hi = parts[0]
+                k += 1
+            strips.add((top, k, lo, hi))
+    return strips
+
+
+def _gutters(rows: list[list[_Span]], line_height: float, min_width: float) -> list[_Gutter]:
+    """The gutters of a region in the order in which they cut it.
+
+    The gutter over the most rows comes first, so a gutter that spans the page cuts it before a
+    gutter inside one of its columns.
+    """
+    tops = [min(s.bbox[1] for s in row) for row in rows]
+    bottoms = [max(s.bbox[3] for s in row) for row in rows]
+    gutters: list[_Gutter] = []
+    for top, bottom, lo, hi in _strips(rows, line_height, min_width):
+        on_left = [any(s.bbox[2] <= lo for s in row) for row in rows[top:bottom]]
+        evidence = 0
+        for r in range(top, bottom):
+            # The line on the left of two offset columns stands in the row above or below.
+            left = on_left[r - top] or any(
+                top <= o < bottom and on_left[o - top] and tops[max(r, o)] < bottoms[min(r, o)]
+                for o in (r - 1, r + 1)
+            )
+            right = [s.bbox[0] for s in rows[r] if s.bbox[0] >= hi]
+            if left and right and min(right) - hi <= EDGE_TOLERANCE * line_height:
+                evidence += 1
+        if evidence >= MIN_BAND_ROWS and (hi - lo) / line_height * evidence >= EVIDENCE_FLOOR:
+            gutters.append(_Gutter(top, bottom, lo, hi, evidence))
+    gutters.sort(key=lambda g: (g.top - g.bottom, -(g.hi - g.lo) * g.evidence, g.lo, g.top))
+    return gutters
+
+
+def _running_text(side: list[list[_Span]], line_height: float) -> bool:
+    """Whether the rows of one side of a gutter hold running text.
+
+    A share of the rows holds long runs that cover the row, and a share holds one long joined
+    run, so the short cells of a form or a table do not count.
+    """
+    filled = 0
+    joined = 0
+    for row in side:
+        runs = _runs(row, MIN_GAP_RATIO)
+        text = sum(x1 - x0 for x0, x1 in runs)
+        extent = runs[-1][1] - runs[0][0]
+        if text >= RUNNING_TEXT_LENGTH * line_height and text >= RUNNING_TEXT_FILL * extent:
+            filled += 1
+        longest = max(x1 - x0 for x0, x1 in _runs(row, RUNNING_TEXT_JOIN))
+        if longest >= RUNNING_TEXT_LENGTH * line_height:
+            joined += 1
+    count = len(side)
+    return filled >= RUNNING_TEXT_ROWS * count and joined >= RUNNING_TEXT_JOINED_ROWS * count
+
+
+def _cut(rows: list[list[_Span]], line_height: float, min_width: float) -> list[list[list[_Span]]]:
+    """The blocks of a region in reading order.
+
+    The first gutter with running text on both sides cuts the region into the rows above it, the
+    text on its left, the text on its right and the rows below it, each cut in the same way.
+    """
+    if len(rows) < MIN_BAND_ROWS:
+        return [rows]
+    for gutter in _gutters(rows, line_height, min_width):
+        band = rows[gutter.top : gutter.bottom]
+        left = [[s for s in row if s.bbox[2] <= gutter.lo] for row in band]
+        right = [[s for s in row if s.bbox[0] >= gutter.hi] for row in band]
+        left = [row for row in left if row]
+        right = [row for row in right if row]
+        if _running_text(left, line_height) and _running_text(right, line_height):
+            regions = (rows[: gutter.top], left, right, rows[gutter.bottom :])
+            return [
+                block
+                for region in regions
+                if region
+                for block in _cut(region, line_height, min_width)
+            ]
+    return [rows]
 
 
 def _band_blocks(rows: list[list[_Span]]) -> list[list[list[_Span]]]:
-    """Split ordered rows into per-band column blocks, or one flow block if no columns."""
-    if len(rows) < 2:
-        return [rows]
-
-    span_x0, _, span_x1, _ = union_boxes(s.bbox for row in rows for s in row)
-    if span_x1 <= span_x0:
-        return [rows]
-    min_gutter = gutter_width(span_x0, span_x1)
-
-    row_gaps = [_wide_gaps(row, span_x0, span_x1, min_gutter) for row in rows]
-    blocks: list[list[list[_Span]]] = []
-    for band_rows, gutters in _split_bands(rows, row_gaps, min_gutter):
-        if gutters is None:
-            blocks.append(band_rows)
-            continue
-        columns = _split_band_columns(band_rows, gutters)
-        if len(columns) < 2:
-            # A gutter that puts everything on one side (a margin artefact)
-            # is not a column separator.
-            blocks.append(band_rows)
-        else:
-            blocks.extend(columns)
-    return blocks
+    """The blocks of the rows of a page in reading order, cut at its gutters."""
+    line_height = statistics.median(s.height for row in rows for s in row)
+    min_width = max(MIN_GUTTER_PX, MIN_GAP_RATIO * line_height)
+    return _cut(rows, line_height, min_width)
 
 
 def reading_blocks[T](
@@ -415,11 +511,27 @@ def reading_blocks[T](
 ) -> list[list[list[T]]]:
     """Blocks of reading lines in reading order.
 
-    Columns are detected per vertical band rather than page-globally, so a
-    two-column header above a full-width body reads header-left,
-    header-right, body instead of interleaving the header line by line.
-    A single-column page returns one flow block, so plain documents are
-    unaffected.
+    A gutter is a strip of white space at least ``MIN_GAP_RATIO`` line
+    heights wide, where a line height is the median height of the items of
+    the page. The strip starts at a row with text on both of its sides, or
+    at two rows that overlap with text on one side each, as the lines of two
+    offset columns do. It runs down through each row that leaves part of it
+    clear, also a row with text on one side alone. It ends above a row that
+    fills it and above white space of ``STRIP_BREAK_RATIO`` line heights
+    between two rows. The strip is a gutter where ``MIN_BAND_ROWS`` rows or
+    more have text on the left, in the row or in a row that overlaps it,
+    and have their text on the right start at its right edge, and its width
+    in line heights times the count of those rows reaches ``EVIDENCE_FLOOR``.
+
+    The tallest gutter whose two sides hold running text cuts the page, and
+    the rows above it, the text on its left, the text on its right and the
+    rows below it read in that order, each cut in the same way. A side holds
+    running text where half of its rows hold text at least
+    ``RUNNING_TEXT_LENGTH`` line heights long that covers half of the row,
+    and a quarter of its rows hold one run of that length whose gaps are
+    under ``RUNNING_TEXT_JOIN`` heights, so the short cells of a form or a
+    table read by row. A page without such a gutter is one flow block, so
+    plain documents are unaffected.
     """
     rows = _group_spans(items, bbox_of)
     if not rows:
