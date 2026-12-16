@@ -21,6 +21,7 @@ from __future__ import annotations
 import statistics
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from functools import cache
 from itertools import pairwise
 from typing import Any
 
@@ -380,29 +381,31 @@ def _cross_gaps(
 
 
 def _strips(
-    rows: list[list[_Span]], line_height: float, min_width: float
+    rows: list[list[_Span]],
+    tops: list[int],
+    bottoms: list[int],
+    overlaps: list[bool],
+    line_height: float,
 ) -> set[tuple[int, int, float, float]]:
     """Each strip of a region as ``(top, bottom, lo, hi)``.
 
     A strip is the range from ``lo`` to ``hi`` over ``rows[top:bottom]``, into which no run of
-    text of those rows reaches.
+    text of those rows reaches. ``tops`` and ``bottoms`` hold the vertical extent of each row,
+    and ``overlaps[i]`` tells whether the rows ``i`` and ``i + 1`` overlap vertically.
     """
+    min_width = max(MIN_GUTTER_PX, MIN_GAP_RATIO * line_height)
     runs = [_runs(row, MIN_GAP_RATIO) for row in rows]
-    tops = [min(s.bbox[1] for s in row) for row in rows]
-    bottoms = [max(s.bbox[3] for s in row) for row in rows]
     strips: set[tuple[int, int, float, float]] = set()
     for top, row_runs in enumerate(runs):
-        starts = [
+        starts = {
             (left[1], right[0])
             for left, right in pairwise(row_runs)
             if right[0] - left[1] >= min_width
-        ]
+        }
         # The lines of two columns whose baselines stand half a line height or more apart fall
         # into rows of their own, so no row holds text on both sides of their gutter.
-        if top + 1 < len(rows) and tops[top + 1] < bottoms[top]:
-            starts += [
-                gap for gap in _cross_gaps(row_runs, runs[top + 1], min_width) if gap not in starts
-            ]
+        if top + 1 < len(rows) and overlaps[top]:
+            starts |= set(_cross_gaps(row_runs, runs[top + 1], min_width))
         pending = [(top + 1, lo, hi) for lo, hi in starts]
         queued: set[tuple[int, float, float]] = set()
         while pending:
@@ -425,7 +428,7 @@ def _strips(
     return strips
 
 
-def _gutters(rows: list[list[_Span]], line_height: float, min_width: float) -> list[_Gutter]:
+def _gutters(rows: list[list[_Span]], line_height: float) -> list[_Gutter]:
     """The gutters of a region in the order in which they cut it.
 
     The gutter over the most rows comes first, so a gutter that spans the page cuts it before a
@@ -433,18 +436,27 @@ def _gutters(rows: list[list[_Span]], line_height: float, min_width: float) -> l
     """
     tops = [min(s.bbox[1] for s in row) for row in rows]
     bottoms = [max(s.bbox[3] for s in row) for row in rows]
+    overlaps = [tops[i + 1] < bottoms[i] for i in range(len(rows) - 1)]
+
+    # Strips that share an edge share the evidence test of each row.
+    @cache
+    def on_left(r: int, lo: float) -> bool:
+        return any(s.bbox[2] <= lo for s in rows[r])
+
+    @cache
+    def starts_at(r: int, hi: float) -> bool:
+        right = [s.bbox[0] for s in rows[r] if s.bbox[0] >= hi]
+        return bool(right) and min(right) - hi <= EDGE_TOLERANCE * line_height
+
     gutters: list[_Gutter] = []
-    for top, bottom, lo, hi in _strips(rows, line_height, min_width):
-        on_left = [any(s.bbox[2] <= lo for s in row) for row in rows[top:bottom]]
+    for top, bottom, lo, hi in _strips(rows, tops, bottoms, overlaps, line_height):
         evidence = 0
         for r in range(top, bottom):
             # The line on the left of two offset columns stands in the row above or below.
-            left = on_left[r - top] or any(
-                top <= o < bottom and on_left[o - top] and tops[max(r, o)] < bottoms[min(r, o)]
-                for o in (r - 1, r + 1)
+            left = on_left(r, lo) or any(
+                top <= o < bottom and on_left(o, lo) and overlaps[min(r, o)] for o in (r - 1, r + 1)
             )
-            right = [s.bbox[0] for s in rows[r] if s.bbox[0] >= hi]
-            if left and right and min(right) - hi <= EDGE_TOLERANCE * line_height:
+            if left and starts_at(r, hi):
                 evidence += 1
         if evidence >= MIN_BAND_ROWS and (hi - lo) / line_height * evidence >= EVIDENCE_FLOOR:
             gutters.append(_Gutter(top, bottom, lo, hi, evidence))
@@ -452,57 +464,65 @@ def _gutters(rows: list[list[_Span]], line_height: float, min_width: float) -> l
     return gutters
 
 
-def _running_text(side: list[list[_Span]], line_height: float) -> bool:
-    """Whether the rows of one side of a gutter hold running text.
+def _row_text(row: list[_Span], line_height: float) -> tuple[bool, bool]:
+    """The two tests of running text on a row of one side of a gutter.
 
-    A share of the rows holds long runs that cover the row, and a share holds one long joined
-    run, so the short cells of a form or a table do not count.
+    The first tells whether the row holds long runs that cover it, the second whether it holds
+    one long joined run.
     """
-    filled = 0
-    joined = 0
-    for row in side:
-        runs = _runs(row, MIN_GAP_RATIO)
-        text = sum(x1 - x0 for x0, x1 in runs)
-        extent = runs[-1][1] - runs[0][0]
-        if text >= RUNNING_TEXT_LENGTH * line_height and text >= RUNNING_TEXT_FILL * extent:
-            filled += 1
-        longest = max(x1 - x0 for x0, x1 in _runs(row, RUNNING_TEXT_JOIN))
-        if longest >= RUNNING_TEXT_LENGTH * line_height:
-            joined += 1
-    count = len(side)
-    return filled >= RUNNING_TEXT_ROWS * count and joined >= RUNNING_TEXT_JOINED_ROWS * count
+    runs = _runs(row, MIN_GAP_RATIO)
+    text = sum(x1 - x0 for x0, x1 in runs)
+    extent = runs[-1][1] - runs[0][0]
+    filled = text >= RUNNING_TEXT_LENGTH * line_height and text >= RUNNING_TEXT_FILL * extent
+    longest = max(x1 - x0 for x0, x1 in _runs(row, RUNNING_TEXT_JOIN))
+    return filled, longest >= RUNNING_TEXT_LENGTH * line_height
 
 
-def _cut(rows: list[list[_Span]], line_height: float, min_width: float) -> list[list[list[_Span]]]:
+def _cut(rows: list[list[_Span]], line_height: float) -> list[list[list[_Span]]]:
     """The blocks of a region in reading order.
 
     The first gutter with running text on both sides cuts the region into the rows above it, the
-    text on its left, the text on its right and the rows below it, each cut in the same way.
+    text on its left, the text on its right and the rows below it, each cut in the same way. A
+    side holds running text where a share of its rows holds long runs that cover the row, and a
+    share holds one long joined run, so the short cells of a form or a table do not count.
     """
     if len(rows) < MIN_BAND_ROWS:
         return [rows]
-    for gutter in _gutters(rows, line_height, min_width):
-        band = rows[gutter.top : gutter.bottom]
-        left = [[s for s in row if s.bbox[2] <= gutter.lo] for row in band]
-        right = [[s for s in row if s.bbox[0] >= gutter.hi] for row in band]
-        left = [row for row in left if row]
-        right = [row for row in right if row]
-        if _running_text(left, line_height) and _running_text(right, line_height):
+
+    # Candidate gutters that share an edge share the side test of each row.
+    @cache
+    def row_text(r: int, edge: float, is_left: bool) -> tuple[bool, bool] | None:
+        side = [s for s in rows[r] if (s.bbox[2] <= edge if is_left else s.bbox[0] >= edge)]
+        return _row_text(side, line_height) if side else None
+
+    def running_text(gutter: _Gutter, is_left: bool) -> bool:
+        edge = gutter.lo if is_left else gutter.hi
+        tests = [
+            test
+            for r in range(gutter.top, gutter.bottom)
+            if (test := row_text(r, edge, is_left)) is not None
+        ]
+        filled = sum(f for f, _ in tests)
+        joined = sum(j for _, j in tests)
+        count = len(tests)
+        return filled >= RUNNING_TEXT_ROWS * count and joined >= RUNNING_TEXT_JOINED_ROWS * count
+
+    for gutter in _gutters(rows, line_height):
+        if running_text(gutter, is_left=True) and running_text(gutter, is_left=False):
+            band = rows[gutter.top : gutter.bottom]
+            left = [[s for s in row if s.bbox[2] <= gutter.lo] for row in band]
+            right = [[s for s in row if s.bbox[0] >= gutter.hi] for row in band]
+            left = [row for row in left if row]
+            right = [row for row in right if row]
             regions = (rows[: gutter.top], left, right, rows[gutter.bottom :])
-            return [
-                block
-                for region in regions
-                if region
-                for block in _cut(region, line_height, min_width)
-            ]
+            return [block for region in regions if region for block in _cut(region, line_height)]
     return [rows]
 
 
 def _band_blocks(rows: list[list[_Span]]) -> list[list[list[_Span]]]:
     """The blocks of the rows of a page in reading order, cut at its gutters."""
     line_height = statistics.median(s.height for row in rows for s in row)
-    min_width = max(MIN_GUTTER_PX, MIN_GAP_RATIO * line_height)
-    return _cut(rows, line_height, min_width)
+    return _cut(rows, line_height)
 
 
 def reading_blocks[T](
