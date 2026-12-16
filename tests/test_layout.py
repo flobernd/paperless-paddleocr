@@ -126,8 +126,8 @@ def test_reading_blocks_two_columns():
 
 
 def test_reading_blocks_header_columns_above_full_width_body():
-    # The business-letter shape the page-global algorithm cannot handle:
-    # sender/recipient blocks side by side, then a full-width body.
+    # The head of a business letter: the sender block and the recipient block side by side
+    # above a body of the full width read block by block before the body.
     items, left, right = _two_col_rows(4)
     body = [(0, 130, 400, 150), (0, 160, 400, 180), (0, 190, 400, 210)]
     blocks = reading_blocks(items + body, bbox_of=_box)
@@ -150,8 +150,172 @@ def test_reading_blocks_row_across_a_gutter_ends_the_columns_above_it():
 
 
 def test_reading_blocks_short_side_by_side_run_stays_flow():
-    # Two side-by-side rows are below MIN_BAND_ROWS: not enough evidence for
-    # columns, so they read line by line.
-    items, _, _ = _two_col_rows(2)
+    # Two rows with text on both sides of a gap of 9 line heights give it an evidence of 18,
+    # above EVIDENCE_FLOOR, and the third row holds text on the right alone. Two evidence rows
+    # are fewer than MIN_BAND_ROWS, so the count of rows alone reads them line by line.
+    items = [
+        (0, 0, 160, 20),
+        (340, 0, 500, 20),
+        (0, 30, 160, 50),
+        (340, 30, 500, 50),
+        (340, 60, 500, 80),
+    ]
     blocks = reading_blocks(items, bbox_of=_box)
-    assert blocks == [[[items[0], items[1]], [items[2], items[3]]]]
+    assert blocks == [[[items[0], items[1]], [items[2], items[3]], [items[4]]]]
+
+
+def _column(x0, x1, count, top=0):
+    """The boxes of count lines from x0 to x1, 20 px high at a pitch of 30 px from top down."""
+    return [(x0, top + i * 30, x1, top + i * 30 + 20) for i in range(count)]
+
+
+def _lines(column):
+    """The block of a column whose rows hold one box each."""
+    return [[box] for box in column]
+
+
+def _across(*columns):
+    """The one block of columns of equal length read row by row."""
+    return [list(row) for row in zip(*columns, strict=True)]
+
+
+def test_reading_blocks_gutter_of_one_line_height_reads_by_column_over_16_rows():
+    # The gutter of 20 px is one line height and 3.2% of the 620 px span of the page. Sixteen
+    # rows give it an evidence of 16, the floor.
+    left, right = _column(0, 300, 16), _column(320, 620, 16)
+    assert reading_blocks(left + right, bbox_of=_box) == [_lines(left), _lines(right)]
+
+
+def test_reading_blocks_gutter_of_one_line_height_reads_across_over_15_rows():
+    left, right = _column(0, 300, 15), _column(320, 620, 15)
+    assert reading_blocks(left + right, bbox_of=_box) == [_across(left, right)]
+
+
+def test_reading_blocks_gutter_of_0_6_line_heights_reads_by_column():
+    left, right = _column(0, 300, 34), _column(312, 612, 34)
+    assert reading_blocks(left + right, bbox_of=_box) == [_lines(left), _lines(right)]
+
+
+def test_reading_blocks_gap_of_0_5_line_heights_reads_across():
+    # 34 rows give the gap an evidence of 17, above the floor, so its width alone decides.
+    left, right = _column(0, 300, 34), _column(310, 610, 34)
+    assert reading_blocks(left + right, bbox_of=_box) == [_across(left, right)]
+
+
+def test_reading_blocks_line_that_leaves_less_than_the_minimum_width_ends_the_strip():
+    # The line below the left column ends 10 px left of the right column, which is under
+    # 0.6 line heights and over the 8 px of MIN_GUTTER_PX.
+    items, left, right = _two_col_rows(34)
+    line = (0, 1020, 230, 1040)
+    assert reading_blocks([*items, line], bbox_of=_box) == [left, right, [[line]]]
+
+
+def test_reading_blocks_rows_of_a_label_and_a_value_read_by_row():
+    # A label of 3 line heights and a value of 4 are each shorter than running text.
+    labels, values = _column(0, 60, 4), _column(160, 240, 4)
+    assert reading_blocks(labels + values, bbox_of=_box) == [_across(labels, values)]
+
+
+def test_reading_blocks_blocks_of_long_lines_read_as_blocks():
+    # The last line of each block is short, as the last line of a paragraph is.
+    left = [(0, 0, 160, 20), (0, 30, 160, 50), (0, 60, 160, 80), (0, 90, 60, 110)]
+    right = [(260, 0, 420, 20), (260, 30, 420, 50), (260, 60, 420, 80), (260, 90, 320, 110)]
+    assert reading_blocks(left + right, bbox_of=_box) == [_lines(left), _lines(right)]
+
+
+def test_reading_blocks_table_rows_with_a_long_first_cell_read_by_row():
+    # The two cells right of the first gap are 160 px long together and cover 42% of their
+    # part of the row.
+    cells = [_column(0, 200, 6), _column(260, 380, 6), _column(600, 640, 6)]
+    items = [box for column in cells for box in column]
+    assert reading_blocks(items, bbox_of=_box) == [_across(*cells)]
+
+
+def test_reading_blocks_cuts_the_tallest_gutter_first():
+    # The shape of a news page: two columns of the full height beside a caption above two
+    # more columns. The gutter between the lower columns is the widest, so an order by
+    # evidence alone cuts it first.
+    first, second = _column(0, 200, 14), _column(230, 430, 14)
+    caption = _column(460, 890, 2)
+    third, fourth = _column(460, 630, 12, top=60), _column(690, 890, 12, top=60)
+    blocks = reading_blocks(first + second + caption + third + fourth, bbox_of=_box)
+    assert blocks == [_lines(first), _lines(second), _lines(caption), _lines(third), _lines(fourth)]
+
+
+def test_reading_blocks_column_that_ends_above_its_neighbours_reads_whole():
+    first, second, third = _column(0, 200, 16), _column(230, 430, 16), _column(460, 660, 12)
+    blocks = reading_blocks(first + second + third, bbox_of=_box)
+    assert blocks == [_lines(first), _lines(second), _lines(third)]
+
+
+def test_reading_blocks_line_two_line_heights_below_two_blocks_reads_after_both():
+    items, left, right = _two_col_rows(4)
+    line = (0, 150, 160, 170)
+    assert reading_blocks([*items, line], bbox_of=_box) == [left, right, [[line]]]
+
+
+def test_reading_blocks_line_one_line_height_below_two_blocks_joins_the_left_block():
+    items, left, right = _two_col_rows(4)
+    line = (0, 130, 160, 150)
+    assert reading_blocks([*items, line], bbox_of=_box) == [[*left, [line]], right]
+
+
+def test_reading_blocks_gap_between_two_tall_items_is_no_gutter():
+    # The gap of 30 px is under 0.6 times the height of the two items and ends at the right
+    # edge of the gutter below them. Measured against the line height of the page, it would
+    # be a strip that goes on down that gutter.
+    tall = [(0, 0, 210, 60), (240, 0, 400, 60)]
+    items, left, right = _two_col_rows(11, y_start=70)
+    assert reading_blocks(tall + items, bbox_of=_box) == [[tall], left, right]
+
+
+def test_reading_blocks_row_below_two_columns_with_a_gap_inside_the_gutter_stays_whole():
+    # The gap of the last row starts at the left edge of the gutter and ends 2 line heights
+    # left of its right edge.
+    items, left, right = _two_col_rows(8)
+    row = [(0, 240, 160, 260), (200, 240, 400, 260)]
+    assert reading_blocks(items + row, bbox_of=_box) == [left, right, [row]]
+
+
+def test_reading_blocks_strip_goes_on_in_each_clear_part_of_a_row():
+    # The second row of the left column holds a gap as wide as the gutter, so the strip that
+    # starts at the first row goes on in that gap and in the gutter.
+    left = [
+        [(0, 0, 60, 20)],
+        [(0, 30, 100, 50), (140, 30, 300, 50)],
+        [(0, 60, 300, 80)],
+        [(0, 90, 300, 110)],
+        [(0, 120, 300, 140)],
+        [(0, 150, 300, 170)],
+        [(0, 180, 300, 200)],
+        [(0, 210, 300, 230)],
+        [(0, 240, 300, 260)],
+    ]
+    right = [
+        (340, 0, 640, 20),
+        (340, 30, 640, 50),
+        (340, 60, 640, 80),
+        (340, 90, 640, 110),
+        (340, 120, 640, 140),
+        (340, 150, 640, 170),
+        (340, 180, 640, 200),
+        (340, 210, 640, 230),
+        (340, 240, 640, 260),
+    ]
+    items = [box for row in left for box in row] + right
+    assert reading_blocks(items, bbox_of=_box) == [left, _lines(right)]
+
+
+def test_reading_blocks_table_whose_halves_add_up_to_running_text_reads_by_row():
+    # Four cells of 3 line heights at gaps of 2 line heights: each half of a row holds 6 line
+    # heights of text over 75% of its part of the row, and no run of 5 line heights.
+    cells = [_column(0, 60, 8), _column(100, 160, 8), _column(200, 260, 8), _column(300, 360, 8)]
+    items = [box for column in cells for box in column]
+    assert reading_blocks(items, bbox_of=_box) == [_across(*cells)]
+
+
+def test_reading_blocks_columns_whose_lines_share_no_row_read_by_column():
+    # The lines of the right column sit 15 px lower, three quarters of a line height, so each
+    # line stands in a row of its own.
+    left, right = _column(0, 300, 20), _column(360, 660, 20, top=15)
+    assert reading_blocks(left + right, bbox_of=_box) == [_lines(left), _lines(right)]
