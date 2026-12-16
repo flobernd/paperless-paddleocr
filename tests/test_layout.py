@@ -344,9 +344,10 @@ def test_reading_blocks_line_clear_above_two_columns_reads_first():
 
 
 def test_reading_blocks_column_beside_a_tall_first_line_on_its_left_reads_whole():
-    # The tall line shares a row with the second right line, which ends 10 px short of the
-    # first one, so that row gives both edges of the gutter. The first right line stands in
-    # a row above that overlaps it.
+    # The tall line shares a row with the second right line, and the first right line stands in
+    # a row above that overlaps it. The second right line ends 10 px short of the first, the
+    # shape at which a start that takes a gap only where each of the two rows gives one of its
+    # edges starts the gutter one row lower.
     left = [(0, 0, 200, 45), *_column(0, 200, 3, top=60)]
     right = [(300, 0, 500, 20), (300, 30, 490, 50), *_column(300, 500, 3, top=60)]
     assert reading_blocks(left + right, bbox_of=_box) == [_lines(left), _lines(right)]
