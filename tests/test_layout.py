@@ -301,6 +301,25 @@ def test_reading_blocks_strip_goes_on_in_each_clear_part_of_a_row():
     assert reading_blocks(items, bbox_of=_box) == [left, _lines(right)]
 
 
+def test_reading_blocks_strip_goes_on_in_the_clear_part_left_of_a_word_gap():
+    # The boxes of the test above reflected at x 320: the gutter is the left one of the two
+    # clear parts of the second row.
+    left = _column(0, 300, 9)
+    right = [
+        [(580, 0, 640, 20)],
+        [(340, 30, 500, 50), (540, 30, 640, 50)],
+        [(340, 60, 640, 80)],
+        [(340, 90, 640, 110)],
+        [(340, 120, 640, 140)],
+        [(340, 150, 640, 170)],
+        [(340, 180, 640, 200)],
+        [(340, 210, 640, 230)],
+        [(340, 240, 640, 260)],
+    ]
+    items = left + [box for row in right for box in row]
+    assert reading_blocks(items, bbox_of=_box) == [_lines(left), right]
+
+
 def test_reading_blocks_table_whose_halves_add_up_to_running_text_reads_by_row():
     # Four cells of 3 line heights at gaps of 2 line heights: each half of a row holds 6 line
     # heights of text over 75% of its part of the row, and no run of 5 line heights.
