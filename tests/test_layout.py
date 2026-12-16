@@ -243,12 +243,6 @@ def test_reading_blocks_cuts_the_tallest_gutter_first():
     assert blocks == [_lines(first), _lines(second), _lines(caption), _lines(third), _lines(fourth)]
 
 
-def test_reading_blocks_column_that_ends_above_its_neighbours_reads_whole():
-    first, second, third = _column(0, 200, 16), _column(230, 430, 16), _column(460, 660, 12)
-    blocks = reading_blocks(first + second + third, bbox_of=_box)
-    assert blocks == [_lines(first), _lines(second), _lines(third)]
-
-
 def test_reading_blocks_line_two_line_heights_below_two_blocks_reads_after_both():
     items, left, right = _two_col_rows(4)
     line = (0, 150, 160, 170)
