@@ -180,6 +180,45 @@ def test_spotting_item_listed_before_a_higher_one_reads_after_it():
     assert built.text == "Upper line\nLower line"
 
 
+def test_spotting_table_reads_its_cells_row_by_row():
+    result = fixture_answer("spotting")["result"]["layoutParsingResults"][0]
+
+    built = spotting_page(result, 1654, 2339, "en")
+
+    assert built.text.splitlines() == [
+        "Annual service report 2026",
+        "The maintenance team visited each site twice this year and",
+        "replaced the worn filter units before the winter season began.",
+        "Paperless servat omnia documenta, and the archive now holds",
+        "every signed protocol of the visits in a searchable form.",
+        "No site reported an outage after the second visit.",
+        "Costs by quarter",
+        "Quarter",
+        "Visits",
+        "Parts(EUR)",
+        "Labour(EUR)",
+        "Q1",
+        "12",
+        "1,480.50",
+        "3,200.00",
+        "Q2",
+        "9",
+        "960.00",
+        "2,410.75",
+        "Q3",
+        "14",
+        "2,115.20",
+        "3,890.00",
+        "Q4",
+        "11",
+        "1,302.10",
+        "2,975.40",
+        "The fourth quarter closed below the planned budget, because",
+        "two sites needed no replacement parts. The next report follows",
+        "in January 2027 with the figures of the complete year.",
+    ]
+
+
 def test_spotting_answer_without_spotting_res_has_no_line():
     result = {"prunedResult": {"parsing_res_list": []}}
 
