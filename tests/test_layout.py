@@ -335,6 +335,14 @@ def test_reading_blocks_columns_whose_lines_share_no_row_read_by_column():
     assert reading_blocks(left + right, bbox_of=_box) == [_lines(left), _lines(right)]
 
 
+def test_reading_blocks_line_clear_above_two_columns_reads_first():
+    # The line ends 10 px above the first row of the columns, so the two rows do not overlap,
+    # and the white space right of the line starts no strip.
+    line = (0, -30, 200, -10)
+    items, left, right = _two_col_rows(8)
+    assert reading_blocks([line, *items], bbox_of=_box) == [[[line]], left, right]
+
+
 def test_reading_blocks_column_beside_a_tall_first_line_on_its_left_reads_whole():
     # The tall line shares a row with the second right line, which ends 10 px short of the
     # first one, so that row gives both edges of the gutter. The first right line stands in
