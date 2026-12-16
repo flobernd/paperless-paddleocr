@@ -212,8 +212,8 @@ def test_reading_blocks_line_that_leaves_less_than_the_minimum_width_ends_the_st
 
 
 def test_reading_blocks_rows_of_a_label_and_a_value_read_by_row():
-    # A label of 3 line heights and a value of 4 are each shorter than running text.
-    labels, values = _column(0, 60, 4), _column(160, 240, 4)
+    # A label of 3 line heights is shorter than running text, and a value of 7 is longer.
+    labels, values = _column(0, 60, 4), _column(160, 300, 4)
     assert reading_blocks(labels + values, bbox_of=_box) == [_across(labels, values)]
 
 
