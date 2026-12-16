@@ -331,3 +331,13 @@ def test_reading_blocks_column_beside_a_box_atop_its_left_neighbour_reads_whole(
     left = [(0, 0, 200, 90), *_column(0, 200, 4, top=120)]
     right = _column(300, 500, 8)
     assert reading_blocks(left + right, bbox_of=_box) == [_lines(left), _lines(right)]
+
+
+def test_reading_blocks_two_blocks_above_a_form_read_as_blocks():
+    # The form stands 1.5 line heights below the blocks, so the strip between the blocks runs
+    # on over its five rows, and the four rows of running text of each side are under half of
+    # the nine rows of the strip.
+    sender, recipient = _column(0, 160, 4), _column(240, 400, 4)
+    labels, values = _column(0, 60, 5, top=140), _column(340, 400, 5, top=140)
+    blocks = reading_blocks(sender + recipient + labels + values, bbox_of=_box)
+    assert blocks == [_lines(sender), _lines(recipient), _across(labels, values)]

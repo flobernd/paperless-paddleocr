@@ -449,7 +449,7 @@ def _gutters(rows: list[list[_Span]], line_height: float) -> list[_Gutter]:
 
     gutters: list[_Gutter] = []
     for top, bottom, lo, hi in _strips(rows, tops, bottoms, overlapping, line_height):
-        evidence = 0
+        evidence, last = 0, top
         for r in range(top, bottom):
             # The line on the left of two offset columns, or a heading beside several lines,
             # stands in a row that overlaps this one.
@@ -458,8 +458,14 @@ def _gutters(rows: list[list[_Span]], line_height: float) -> list[_Gutter]:
             )
             if left and starts_at(r, hi):
                 evidence += 1
+                last = r
         if evidence >= MIN_BAND_ROWS and (hi - lo) / line_height * evidence >= EVIDENCE_FLOOR:
             gutters.append(_Gutter(top, bottom, lo, hi, evidence))
+            # The short cells of a form right below two blocks of text can keep the sides of
+            # their shared strip from holding running text, so the strip up to its last
+            # evidence row is a gutter of its own, tried after the full one.
+            if last + 1 < bottom:
+                gutters.append(_Gutter(top, last + 1, lo, hi, evidence))
     gutters.sort(key=lambda g: (g.top - g.bottom, -(g.hi - g.lo) * g.evidence, g.lo, g.top))
     return gutters
 
@@ -543,7 +549,9 @@ def reading_blocks[T](
     rows or more have text on the left, in the row or in a row of the strip
     that overlaps it, and have their text on the right start at its right
     edge, and its width in line heights times the count of those rows
-    reaches ``EVIDENCE_FLOOR``.
+    reaches ``EVIDENCE_FLOOR``. The strip of a gutter up to the last of
+    those rows is a gutter as well, so the short cells of a form right
+    below two blocks of text do not keep the blocks from being cut.
 
     The tallest gutter whose two sides hold running text cuts the page, and
     the rows above it, the text on its left, the text on its right and the
