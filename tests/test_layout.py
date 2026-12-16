@@ -152,7 +152,8 @@ def test_reading_blocks_row_across_a_gutter_ends_the_columns_above_it():
 def test_reading_blocks_short_side_by_side_run_stays_flow():
     # Two rows with text on both sides of a gap of 9 line heights give it an evidence of 18,
     # above EVIDENCE_FLOOR, and the third row holds text on the right alone. Two evidence rows
-    # are fewer than MIN_BAND_ROWS, so the count of rows alone reads them line by line.
+    # are fewer than MIN_BAND_ROWS, so the count of evidence rows alone keeps the three rows in
+    # one block, read line by line.
     items = [
         (0, 0, 160, 20),
         (340, 0, 500, 20),
