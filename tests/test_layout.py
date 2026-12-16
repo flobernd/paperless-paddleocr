@@ -314,3 +314,20 @@ def test_reading_blocks_columns_whose_lines_share_no_row_read_by_column():
     # line stands in a row of its own.
     left, right = _column(0, 300, 20), _column(360, 660, 20, top=15)
     assert reading_blocks(left + right, bbox_of=_box) == [_lines(left), _lines(right)]
+
+
+def test_reading_blocks_column_beside_a_tall_first_line_on_its_left_reads_whole():
+    # The tall line shares a row with the second right line, which ends 10 px short of the
+    # first one, so that row gives both edges of the gutter. The first right line stands in
+    # a row above that overlaps it.
+    left = [(0, 0, 200, 45), *_column(0, 200, 3, top=60)]
+    right = [(300, 0, 500, 20), (300, 30, 490, 50), *_column(300, 500, 3, top=60)]
+    assert reading_blocks(left + right, bbox_of=_box) == [_lines(left), _lines(right)]
+
+
+def test_reading_blocks_column_beside_a_box_atop_its_left_neighbour_reads_whole():
+    # The box of 90 px sorts by its baseline below the rows of the first three right lines,
+    # and its row overlaps each of them.
+    left = [(0, 0, 200, 90), *_column(0, 200, 4, top=120)]
+    right = _column(300, 500, 8)
+    assert reading_blocks(left + right, bbox_of=_box) == [_lines(left), _lines(right)]

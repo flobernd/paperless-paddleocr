@@ -22,7 +22,7 @@ import statistics
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from functools import cache
-from itertools import pairwise
+from itertools import combinations, pairwise
 from typing import Any
 
 from paperless_paddleocr.paddle_engine.geometry import BBox
@@ -357,26 +357,18 @@ def _clear_parts(
 def _cross_gaps(
     upper: list[tuple[float, float]], lower: list[tuple[float, float]], min_width: float
 ) -> list[tuple[float, float]]:
-    """The gaps between a run of one of two rows and a run of the other.
+    """The gaps that the runs of two rows leave clear.
 
-    Each gap is at least ``min_width`` wide, the runs of both rows leave it clear, and the gaps
-    come from left to right.
+    Each gap is at least ``min_width`` wide, and the gaps come from left to right.
     """
-    # Each cluster of overlapping runs keeps the row of the run that starts it and the row of
-    # the run that gives its right end.
-    clusters: list[tuple[float, float, int, int]] = []
-    for x0, x1, row in sorted([(*run, 0) for run in upper] + [(*run, 1) for run in lower]):
+    clusters: list[tuple[float, float]] = []
+    for x0, x1 in sorted(upper + lower):
         if clusters and x0 < clusters[-1][1]:
-            start, end, first, _ = clusters[-1]
-            if x1 > end:
-                clusters[-1] = (start, x1, first, row)
+            clusters[-1] = (clusters[-1][0], max(clusters[-1][1], x1))
         else:
-            clusters.append((x0, x1, row, row))
-    # A gap whose two edges come from one row is a gap of that row alone.
+            clusters.append((x0, x1))
     return [
-        (left[1], right[0])
-        for left, right in pairwise(clusters)
-        if right[0] - left[1] >= min_width and left[3] != right[2]
+        (left[1], right[0]) for left, right in pairwise(clusters) if right[0] - left[1] >= min_width
     ]
 
 
@@ -384,14 +376,14 @@ def _strips(
     rows: list[list[_Span]],
     tops: list[int],
     bottoms: list[int],
-    overlaps: list[bool],
+    overlapping: list[list[int]],
     line_height: float,
 ) -> set[tuple[int, int, float, float]]:
     """Each strip of a region as ``(top, bottom, lo, hi)``.
 
     A strip is the range from ``lo`` to ``hi`` over ``rows[top:bottom]``, into which no run of
     text of those rows reaches. ``tops`` and ``bottoms`` hold the vertical extent of each row,
-    and ``overlaps[i]`` tells whether the rows ``i`` and ``i + 1`` overlap vertically.
+    and ``overlapping[i]`` lists the rows that overlap row ``i`` vertically.
     """
     min_width = max(MIN_GUTTER_PX, MIN_GAP_RATIO * line_height)
     runs = [_runs(row, MIN_GAP_RATIO) for row in rows]
@@ -402,10 +394,11 @@ def _strips(
             for left, right in pairwise(row_runs)
             if right[0] - left[1] >= min_width
         }
-        # The lines of two columns whose baselines stand half a line height or more apart fall
-        # into rows of their own, so no row holds text on both sides of their gutter.
-        if top + 1 < len(rows) and overlaps[top]:
-            starts |= set(_cross_gaps(row_runs, runs[top + 1], min_width))
+        # The lines of two offset columns, and a tall heading and the lines beside it, fall
+        # into rows that overlap, so their gutter starts at the upper one of two such rows.
+        for other in overlapping[top]:
+            if other > top:
+                starts |= set(_cross_gaps(row_runs, runs[other], min_width))
         pending = [(top + 1, lo, hi) for lo, hi in starts]
         queued: set[tuple[int, float, float]] = set()
         while pending:
@@ -436,7 +429,13 @@ def _gutters(rows: list[list[_Span]], line_height: float) -> list[_Gutter]:
     """
     tops = [min(s.bbox[1] for s in row) for row in rows]
     bottoms = [max(s.bbox[3] for s in row) for row in rows]
-    overlaps = [tops[i + 1] < bottoms[i] for i in range(len(rows) - 1)]
+    # The rows stand in the order of their baselines, so the row of a tall heading can come
+    # after rows of the lines beside it and overlap rows that are not its neighbours.
+    overlapping: list[list[int]] = [[] for _ in rows]
+    for upper, lower in combinations(range(len(rows)), 2):
+        if tops[lower] < bottoms[upper]:
+            overlapping[upper].append(lower)
+            overlapping[lower].append(upper)
 
     # Strips that share an edge share the evidence test of each row.
     @cache
@@ -449,12 +448,13 @@ def _gutters(rows: list[list[_Span]], line_height: float) -> list[_Gutter]:
         return bool(right) and min(right) - hi <= EDGE_TOLERANCE * line_height
 
     gutters: list[_Gutter] = []
-    for top, bottom, lo, hi in _strips(rows, tops, bottoms, overlaps, line_height):
+    for top, bottom, lo, hi in _strips(rows, tops, bottoms, overlapping, line_height):
         evidence = 0
         for r in range(top, bottom):
-            # The line on the left of two offset columns stands in the row above or below.
+            # The line on the left of two offset columns, or a heading beside several lines,
+            # stands in a row that overlaps this one.
             left = on_left(r, lo) or any(
-                top <= o < bottom and on_left(o, lo) and overlaps[min(r, o)] for o in (r - 1, r + 1)
+                top <= o < bottom and on_left(o, lo) for o in overlapping[r]
             )
             if left and starts_at(r, hi):
                 evidence += 1
@@ -534,14 +534,16 @@ def reading_blocks[T](
     A gutter is a strip of white space at least ``MIN_GAP_RATIO`` line
     heights wide, where a line height is the median height of the items of
     the page. The strip starts at a row with text on both of its sides, or
-    at two rows that overlap with text on one side each, as the lines of two
-    offset columns do. It runs down through each row that leaves part of it
-    clear, also a row with text on one side alone. It ends above a row that
-    fills it and above white space of ``STRIP_BREAK_RATIO`` line heights
-    between two rows. The strip is a gutter where ``MIN_BAND_ROWS`` rows or
-    more have text on the left, in the row or in a row that overlaps it,
-    and have their text on the right start at its right edge, and its width
-    in line heights times the count of those rows reaches ``EVIDENCE_FLOOR``.
+    at the upper one of two rows that overlap and both leave it clear, as
+    the lines of two offset columns and a tall heading beside the lines of
+    the next column do. It runs down through each row that leaves part of
+    it clear, also a row with text on one side alone. It ends above a row
+    that fills it and above white space of ``STRIP_BREAK_RATIO`` line
+    heights between two rows. The strip is a gutter where ``MIN_BAND_ROWS``
+    rows or more have text on the left, in the row or in a row of the strip
+    that overlaps it, and have their text on the right start at its right
+    edge, and its width in line heights times the count of those rows
+    reaches ``EVIDENCE_FLOOR``.
 
     The tallest gutter whose two sides hold running text cuts the page, and
     the rows above it, the text on its left, the text on its right and the
