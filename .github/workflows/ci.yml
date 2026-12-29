@@ -24,7 +24,7 @@ jobs:
       - name: Lint Markdown
         uses: DavidAnson/markdownlint-cli2-action@v18
         with:
-          globs: "**/*.md\n!docs/superpowers/**"
+          globs: "**/*.md"
           config: .markdownlint.yaml
 
   # Runs ruff and mypy on each push to master and each pull request. The
@@ -96,7 +96,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install build tools
-        run: python -m pip install --upgrade pip build wheel
+        run: python -m pip install --upgrade pip build
 
       - name: Build sdist and wheel
         run: python -m build
