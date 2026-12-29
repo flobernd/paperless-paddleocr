@@ -61,7 +61,10 @@ class Line:
 
 @dataclass
 class Block:
-    """A layout region (column area / paragraph) containing reading lines."""
+    """Lines that the hOCR groups as one paragraph.
+
+    A builder without layout regions gives each line a block of its own.
+    """
 
     box: BBox
     lines: list[Line] = field(default_factory=list)
