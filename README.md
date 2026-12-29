@@ -503,7 +503,8 @@ the stored content of the format `markdown` alone. The plain text and the text l
 The plugin sends the list only where it holds a label, and the list then replaces `markdown_ignore_labels` of the
 pipeline file of the PaddleOCR-VL server. In each other case that file decides. By default it leaves out the blocks of
 seven labels: `aside_text`, `footer`, `footer_image`, `footnote`, `header`, `header_image` and `number`. With
-`markdown_ignore_labels: []` in the file, as [PaddleOCR-VL](#paddleocr-vl) recommends, the markdown keeps each block.
+`markdown_ignore_labels: []` in the file, as the section [PaddleOCR-VL](#paddleocr-vl) recommends, the markdown keeps
+each block.
 
 The plugin checks no label, and a label that no block carries leaves nothing out. An operator who cannot change the
 pipeline file therefore sets such a label, for example `none`, and the markdown keeps each block.
