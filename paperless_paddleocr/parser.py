@@ -14,8 +14,8 @@ In redo mode the parent takes the document text from the archive, because
 ocrmypdf blanks the visible text of a page before the engine reads it. The
 override of ``extract_text`` returns the sidecar of a redo run when the
 markdown format is set and the archive keeps no text of the input. The
-ocrmypdf plugin reports the pages that keep such text for that purpose, in a
-file beside the sidecar.
+ocrmypdf plugin reports such an archive through an empty marker file beside
+the sidecar.
 
 The plugin relies on four contracts of the parent's parse method:
 
@@ -31,7 +31,6 @@ The plugin relies on four contracts of the parent's parse method:
 
 from __future__ import annotations
 
-import json
 import logging
 from pathlib import Path
 from typing import Any, Final
@@ -59,7 +58,7 @@ _SKIP_MARKER: Final[str] = "[OCR skipped on page"
 
 
 def _mask_report_path(sidecar_file: Path) -> Path:
-    return sidecar_file.with_name(f"{sidecar_file.name}.mask.json")
+    return sidecar_file.with_name(f"{sidecar_file.name}.mask")
 
 
 def _user_plugins(value: Any) -> list[Any]:
@@ -172,11 +171,7 @@ class PaperlessPaddleParser(RasterisedDocumentParser):
 
     def _whole_sidecar(self, sidecar_file: Path) -> str | None:
         """The post-processed sidecar text when the archive holds no other text, else ``None``."""
-        try:
-            report = json.loads(_mask_report_path(sidecar_file).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return None
-        if report != {"masked": []} or not sidecar_file.is_file():
+        if not _mask_report_path(sidecar_file).is_file() or not sidecar_file.is_file():
             return None
         # At the head of this module a failure of this import would cost the
         # parser, because the registry passes over a module that fails to import.
@@ -186,8 +181,9 @@ class PaperlessPaddleParser(RasterisedDocumentParser):
         )
 
         text = read_file_handle_unicode_errors(sidecar_file)
-        # ocrmypdf writes the marker for a page that got no OCR. Such a page keeps
-        # its old text layer, which the report takes for stripped.
+        # ocrmypdf writes the skip marker for a page that got no OCR. Such a page
+        # keeps its old text layer, which the hook takes for stripped when it
+        # creates the marker file.
         if _SKIP_MARKER in text:
             return None
         return post_process_text(text)

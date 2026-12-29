@@ -500,7 +500,7 @@ def check_redo_content() -> None:
         # The error stands in for the page analysis of an ocrmypdf release that
         # changed what the hook reads.
         failure = AttributeError("the page analysis of another ocrmypdf release")
-        with mock.patch.object(ocrmypdf_plugin, "_masked_pages", side_effect=failure):
+        with mock.patch.object(ocrmypdf_plugin, "_keeps_input_text", side_effect=failure):
             content, _ = redo(layered)
         if stub_paddleocr.PHRASE not in content or stub_paddleocr.HEADING in content:
             _fail(

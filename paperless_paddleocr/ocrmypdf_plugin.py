@@ -24,9 +24,9 @@ used when our paperless parser passes
 calls from paperless's built-in Tesseract parser are unaffected.
 
 The :func:`validate` hookimpl writes the mask report of a run in a redo
-installation: the pages on which the archive can keep text of the input. The
-parser reads the report to decide whether the sidecar holds the whole text of
-the document.
+installation: an empty marker file that exists where the archive keeps no text
+of the input. The parser then takes the sidecar for the whole text of the
+document.
 """
 
 from __future__ import annotations
@@ -318,42 +318,40 @@ def _keeps_text(pdf: Any, page: Any) -> bool:
     return any(pikepdf.parse_content_stream(stream, _SHOWS_TEXT) for stream in streams)
 
 
-def _masked_pages(pdfinfo: Any, options: Any) -> list[int] | None:
-    """The pages, counted from 1, on which the archive can keep text of the input.
+def _keeps_input_text(pdfinfo: Any, options: Any) -> bool:
+    """Whether the archive can keep text of the input.
 
-    ``None`` stands for a run that gets no report. A forced run turns each page
-    into an image, which leaves no text of the input. A redo run keeps the
-    visible text of a page, which ocrmypdf blanks on the image for the engine
-    (``create_ocr_image``), and the invisible text that its stripper leaves in
-    place. The sidecar holds neither. A page with an annotation or with text in
-    a soft mask is listed as well, even where the page shows such text and the
-    engine reads it: the page test does not look at an annotation and does not
-    tell visible text in a mask from the invisible kind.
+    A forced run turns each page into an image, which leaves no text of the
+    input. A redo run keeps the visible text of a page, which ocrmypdf blanks
+    on the image for the engine (``create_ocr_image``), and the invisible text
+    that its stripper leaves in place. The sidecar holds neither. A page with
+    an annotation or with text in a soft mask counts as well, even where the
+    page shows such text and the engine reads it: the page test does not look
+    at an annotation and does not tell visible text in a mask from the
+    invisible kind. A run in another mode counts too, since ``skip_text``
+    leaves a page with text as it is.
     """
     if getattr(options, "force_ocr", False):
-        return []
+        return False
     if not getattr(options, "redo_ocr", False):
-        return None
+        return True
     with pikepdf.open(pdfinfo.filename, inherit_page_attributes=True) as pdf:
-        return [
-            number
-            for number, (info, page) in enumerate(
-                zip(pdfinfo.pages, pdf.pages, strict=True), start=1
-            )
-            if info is None
+        return any(
+            info is None
             or any(True for _ in info.get_textareas(visible=True, corrupt=None))
             or _keeps_text(pdf, page)
-        ]
+            for info, page in zip(pdfinfo.pages, pdf.pages, strict=True)
+        )
 
 
 # trylast, so that the mode is the one that the validate hook of each other
 # plugin leaves behind.
 @ocrmypdf.hookimpl(trylast=True)
 def validate(pdfinfo: Any, options: Any) -> None:
-    """Report to the parser the pages on which the archive can keep text of the input.
+    """Create the marker file where the archive keeps no text of the input.
 
-    In redo mode the parser stores the markdown sidecar only when the report
-    lists no page, so a run without a report keeps the text of the archive.
+    In redo mode the parser stores the markdown sidecar only where the file
+    exists, so a run without it keeps the text of the archive.
     """
     # The parser passes the path through the Python API alone, which stores the
     # keyword without a registered option (see add_options).
@@ -366,12 +364,11 @@ def validate(pdfinfo: Any, options: Any) -> None:
         release = tuple(int(part) for part in ocrmypdf.__version__.split(".")[:2])
         if release < _STRIPS_NESTED_TEXT:
             return
-        masked = _masked_pages(pdfinfo, options)
-        if masked is not None:
-            Path(path).write_text(json.dumps({"masked": masked}), encoding="utf-8")
+        if not _keeps_input_text(pdfinfo, options):
+            Path(path).touch()
     except Exception:
         log.exception(
-            "Could not report the pages that keep text of the input. "
+            "Could not report whether the archive keeps text of the input. "
             "The stored content stays the text of the archive."
         )
 
