@@ -121,11 +121,7 @@ class PaddleOCREngine(OcrEngine):
     def get_deskew(input_file: Path, options: Any) -> float:
         from paperless_paddleocr.paddle_engine import deskew
 
-        try:
-            return deskew.estimate_skew(input_file)
-        except Exception:
-            log.exception("Deskew estimation failed for %s. The page is not deskewed.", input_file)
-            return 0.0
+        return deskew.estimate_skew(input_file)
 
     @staticmethod
     def generate_hocr(

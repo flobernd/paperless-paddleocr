@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
+from paperless_paddleocr.paddle_engine import PaddleOCREngine
 from paperless_paddleocr.paddle_engine.deskew import estimate_skew
 
 
@@ -59,7 +60,7 @@ def test_fine_pass_finds_the_true_angle_inside_the_coarse_cell(tmp_path):
     # skips tenths still reaches 1.3 on the default 800x600 page by luck, so this
     # test uses a larger page.
     page = _bars_image(tmp_path, -1.3, size=(2500, 1800))
-    assert estimate_skew(page) == pytest.approx(1.3, abs=0.05)
+    assert PaddleOCREngine.get_deskew(page, None) == pytest.approx(1.3, abs=0.05)
 
 
 def test_blank_page_reports_zero(tmp_path):
