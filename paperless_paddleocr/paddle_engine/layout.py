@@ -21,7 +21,7 @@ from __future__ import annotations
 import statistics
 from collections import defaultdict
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import cache
 from itertools import combinations
 from typing import Any
@@ -78,53 +78,51 @@ def fit_hocr_baseline(points: Sequence[tuple[float, float]], box: BBox) -> tuple
     return slope, slope * box[0] + intercept - box[3]
 
 
-@dataclass
+@dataclass(frozen=True)
 class _Span:
     """One input item plus the geometry the row algorithm needs."""
 
     item: Any
     bbox: BBox
-    baseline_y: float
-    x_center: float
-    height: float
-
-
-@dataclass
-class _Row:
-    """A growing reading row: its members, vertical band, and baseline fit."""
-
-    spans: list[_Span] = field(default_factory=list)
-    y0: float = 0.0
-    y1: float = 0.0
-    slope: float = 0.0
-    intercept: float = 0.0
 
     @property
-    def height(self) -> float:
-        return max(1.0, self.y1 - self.y0)
+    def baseline_y(self) -> int:
+        return self.bbox[3]
+
+    @property
+    def x_center(self) -> float:
+        return (self.bbox[0] + self.bbox[2]) / 2
+
+    @property
+    def height(self) -> int:
+        return max(1, self.bbox[3] - self.bbox[1])
+
+
+class _Row:
+    """A growing reading row: its members and its vertical band."""
+
+    def __init__(self, spans: list[_Span]) -> None:
+        self.spans: list[_Span] = []
+        _, self.y0, _, self.y1 = spans[0].bbox
+        self.add(spans)
+
+    @property
+    def height(self) -> int:
+        return max(1, self.y1 - self.y0)
 
     @property
     def mean_baseline(self) -> float:
         return sum(s.baseline_y for s in self.spans) / len(self.spans)
 
-    def append_extend(self, span: _Span) -> None:
-        """Add a span during the greedy pass and grow the vertical band."""
-        if not self.spans:
-            self.y0, self.y1 = float(span.bbox[1]), float(span.bbox[3])
-        else:
-            self.y0 = min(self.y0, span.bbox[1])
-            self.y1 = max(self.y1, span.bbox[3])
-        self.spans.append(span)
+    def add(self, spans: list[_Span]) -> None:
+        """Add spans and grow the vertical band.
 
-    def refresh(self) -> None:
-        """Recompute the vertical band and baseline fit from current members."""
-        self.y0 = float(min(s.bbox[1] for s in self.spans))
-        self.y1 = float(max(s.bbox[3] for s in self.spans))
-        self.slope, self.intercept = fit_baseline([(s.x_center, s.baseline_y) for s in self.spans])
-
-    def predict(self, x: float) -> float:
-        """Baseline y predicted at horizontal position ``x``."""
-        return self.slope * x + self.intercept
+        The band grows over ``spans`` alone, because a skewed page can put some thousand words
+        into one row and the greedy pass adds them one by one.
+        """
+        self.spans += spans
+        self.y0 = min(self.y0, *(s.bbox[1] for s in spans))
+        self.y1 = max(self.y1, *(s.bbox[3] for s in spans))
 
 
 def _overlap(a0: float, a1: float, b0: float, b1: float) -> float:
@@ -132,28 +130,8 @@ def _overlap(a0: float, a1: float, b0: float, b1: float) -> float:
     return max(0.0, min(a1, b1) - max(a0, b0))
 
 
-def _make_spans[T](
-    items: Sequence[T],
-    bbox_of: Callable[[T], BBox],
-) -> list[_Span]:
-    spans: list[_Span] = []
-    for item in items:
-        box = bbox_of(item)
-        x0, y0, x1, y1 = box
-        spans.append(
-            _Span(
-                item=item,
-                bbox=box,
-                baseline_y=float(y1),
-                x_center=(x0 + x1) / 2.0,
-                height=max(1.0, float(y1 - y0)),
-            ),
-        )
-    return spans
-
-
 def _assign_overlap_rows(spans: list[_Span]) -> list[_Row]:
-    """Step 2: greedy overlap row assignment (Tesseract ``most_overlapping_row``)."""
+    """Greedy overlap row assignment (Tesseract ``most_overlapping_row``)."""
     rows: list[_Row] = []
     for span in sorted(spans, key=lambda s: s.baseline_y):
         best_row: _Row | None = None
@@ -169,50 +147,44 @@ def _assign_overlap_rows(spans: list[_Span]) -> list[_Row]:
         if best_row is not None and best_ov > 0.0:
             non_overlap = span.height - best_ov
             if non_overlap <= OVERLAP_TOLERANCE * best_row.height:
-                best_row.append_extend(span)
+                best_row.add([span])
                 continue
-        new_row = _Row()
-        new_row.append_extend(span)
-        rows.append(new_row)
+        rows.append(_Row([span]))
     return rows
 
 
 def _reassign(rows: list[_Row]) -> list[_Row]:
-    """Step 4: move each word to its best-fitting baseline (Tesseract ``cleanup_rows``)."""
+    """Move each word to its best-fitting baseline (Tesseract ``cleanup_rows``)."""
+    fits = [fit_baseline([(s.x_center, s.baseline_y) for s in row.spans]) for row in rows]
     buckets: list[list[_Span]] = [[] for _ in rows]
-    for cur_idx, row in enumerate(rows):
+    for current, row in enumerate(rows):
         for span in row.spans:
-            best_idx = cur_idx
-            best_dist = abs(span.baseline_y - rows[cur_idx].predict(span.x_center))
-            for idx, other in enumerate(rows):
-                dist = abs(span.baseline_y - other.predict(span.x_center))
-                if dist < best_dist:
-                    best_dist, best_idx = dist, idx
-            target = best_idx if best_dist <= REASSIGN_TOLERANCE * span.height else cur_idx
-            buckets[target].append(span)
-    rebuilt = [_Row(spans=bucket) for bucket in buckets if bucket]
-    for row in rebuilt:
-        row.refresh()
-    return rebuilt
+            gaps = [
+                abs(span.baseline_y - (slope * span.x_center + intercept))
+                for slope, intercept in fits
+            ]
+            best = min(gaps)
+            stays = gaps[current] == best or best > REASSIGN_TOLERANCE * span.height
+            buckets[current if stays else gaps.index(best)].append(span)
+    return [_Row(bucket) for bucket in buckets if bucket]
 
 
 def _merge_rows(rows: list[_Row]) -> list[_Row]:
-    """Step 5: merge rows split by the greedy pass (Tesseract ``expand_rows``)."""
+    """Merge rows split by the greedy pass (Tesseract ``expand_rows``)."""
     merged: list[_Row] = []
     for row in sorted(rows, key=lambda r: r.mean_baseline):
         if merged:
             prev = merged[-1]
             limit = MERGE_TOLERANCE * min(prev.height, row.height)
             if abs(prev.mean_baseline - row.mean_baseline) < limit:
-                prev.spans.extend(row.spans)
-                prev.refresh()
+                prev.add(row.spans)
                 continue
         merged.append(row)
     return merged
 
 
 def _order(rows: list[_Row]) -> list[list[_Span]]:
-    """Step 6: rows top-to-bottom, spans left-to-right.
+    """Rows top-to-bottom, spans left-to-right.
 
     Sorted by mean member baseline rather than the fitted intercept: the
     intercept extrapolates to x = 0, which on a skewed page shifts long rows
@@ -227,17 +199,8 @@ def _group_spans[T](
     items: Sequence[T],
     bbox_of: Callable[[T], BBox],
 ) -> list[list[_Span]]:
-    spans = _make_spans(items, bbox_of)
-    if not spans:
-        return []
-    if len(spans) == 1:
-        return [spans]
-    rows = _assign_overlap_rows(spans)
-    for row in rows:
-        row.refresh()
-    rows = _reassign(rows)
-    rows = _merge_rows(rows)
-    return _order(rows)
+    spans = [_Span(item, bbox_of(item)) for item in items]
+    return _order(_merge_rows(_reassign(_assign_overlap_rows(spans))))
 
 
 def group_into_lines[T](
@@ -472,8 +435,6 @@ def _cut(rows: list[list[_Span]], line_height: float) -> list[list[list[_Span]]]
     side holds running text where a share of its rows holds long runs that cover the row, and a
     share holds one long joined run, so the short cells of a form or a table do not count.
     """
-    if len(rows) < MIN_BAND_ROWS:
-        return [rows]
 
     # Candidate gutters that share an edge share the side test of each row.
     @cache
@@ -503,12 +464,6 @@ def _cut(rows: list[list[_Span]], line_height: float) -> list[list[list[_Span]]]
             regions = (rows[: gutter.top], left, right, rows[gutter.bottom :])
             return [block for region in regions if region for block in _cut(region, line_height)]
     return [rows]
-
-
-def _band_blocks(rows: list[list[_Span]]) -> list[list[list[_Span]]]:
-    """The blocks of the rows of a page in reading order, cut at its gutters."""
-    line_height = statistics.median(s.height for row in rows for s in row)
-    return _cut(rows, line_height)
 
 
 def reading_blocks[T](
@@ -546,4 +501,5 @@ def reading_blocks[T](
     rows = _group_spans(items, bbox_of)
     if not rows:
         return []
-    return [[[s.item for s in row] for row in block] for block in _band_blocks(rows)]
+    line_height = statistics.median(s.height for row in rows for s in row)
+    return [[[s.item for s in row] for row in block] for block in _cut(rows, line_height)]

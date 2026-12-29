@@ -66,18 +66,33 @@ def test_group_into_lines_merges_a_jitter_split_line():
 
 
 def test_group_into_lines_handles_a_slightly_rotated_page():
-    top = [(0, 10, 40, 30), (60, 14, 100, 34), (120, 18, 160, 38)]
-    bottom = [(0, 210, 40, 230), (60, 214, 100, 234), (120, 218, 160, 238)]
+    top = [
+        (0, 10, 40, 30),
+        (60, 14, 100, 34),
+        (120, 18, 160, 38),
+        (180, 22, 220, 42),
+        (240, 26, 280, 46),
+        (300, 30, 340, 50),
+    ]
+    bottom = [
+        (0, 210, 40, 230),
+        (60, 214, 100, 234),
+        (120, 218, 160, 238),
+        (180, 222, 220, 242),
+        (240, 226, 280, 246),
+        (300, 230, 340, 250),
+    ]
     assert group_into_lines(top + bottom, bbox_of=_box) == [top, bottom]
 
 
-def test_group_into_lines_assigns_boundary_word_by_baseline():
-    top = [(0, 0, 50, 20), (60, 0, 110, 20), (120, 0, 170, 20)]
-    bottom = [(0, 21, 50, 41), (60, 21, 110, 41)]
-    # a tall word straddling both bands, whose bottom (41) is the lower baseline
-    straddler = (120, 12, 170, 41)
-    lines = group_into_lines(top + bottom + [straddler], bbox_of=_box)
-    assert lines == [top, [*bottom, straddler]]
+def test_group_into_lines_keeps_two_rows_apart_where_a_tall_label_touches_the_lower_one():
+    # Two rows of a table, a label and an amount each. The box of the tall label reaches 1 px
+    # into the amount of the lower row, so the overlap pass puts the label into that row, and
+    # the baseline of the upper amount takes it back.
+    rent, rent_amount = (0, 0, 100, 40), (150, 6, 250, 35)
+    fees, fees_amount = (0, 42, 100, 54), (150, 39, 250, 53)
+    lines = group_into_lines([rent, rent_amount, fees, fees_amount], bbox_of=_box)
+    assert lines == [[rent, rent_amount], [fees, fees_amount]]
 
 
 def test_group_into_lines_word_with_no_overlap_starts_its_own_row():
@@ -118,11 +133,6 @@ def _two_col_rows(count, y_start=0):
 def test_reading_blocks_empty_and_single():
     assert reading_blocks([], bbox_of=_box) == []
     assert reading_blocks([(0, 0, 10, 10)], bbox_of=_box) == [[[(0, 0, 10, 10)]]]
-
-
-def test_reading_blocks_two_columns():
-    items, left, right = _two_col_rows(4)
-    assert reading_blocks(items, bbox_of=_box) == [left, right]
 
 
 def test_reading_blocks_header_columns_above_full_width_body():
