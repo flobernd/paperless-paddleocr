@@ -79,6 +79,15 @@ and the server with the models of the SDK (recognition model `PP-OCRv6_medium_re
 memory that Docker gives a container by default, the server fails to load its model and exits, so it needs `shm_size`
 of 1 GB.
 
+**A second script.** The key `SubModules.TextRecognition.model_name` of `pipeline_config.yaml` names the recognition
+model, and the
+[text recognition tutorial](https://github.com/PaddlePaddle/PaddleX/blob/v3.8.0/docs/module_usage/tutorials/ocr_modules/text_recognition.en.md)
+of PaddleX lists the models. A script that the model of a server does not read takes a second server: a second service
+with a copy of the folder `server`, whose `pipeline_config.yaml` names another model, and an entry of its own in the
+server list. In the test run of [Language handling](#language-handling), a server with the Cyrillic model read three
+pages whole, and [`PAPERLESS_PADDLEOCR_MULTI_LANG_STRATEGY`](#paperless_paddleocr_multi_lang_strategy) states what it
+misread on a fourth.
+
 Upstream guide: the
 [PaddleX serving guide](https://github.com/PaddlePaddle/PaddleX/blob/v3.8.0/docs/pipeline_deploy/serving.en.md), section
 "2. High-Stability Serving".
