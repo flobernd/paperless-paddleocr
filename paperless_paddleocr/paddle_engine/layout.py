@@ -89,7 +89,7 @@ class _Row:
 
     @property
     def mean_baseline(self) -> float:
-        return sum(s.baseline_y for s in self.spans) / len(self.spans)
+        return statistics.fmean(s.baseline_y for s in self.spans)
 
     def add(self, spans: list[_Span]) -> None:
         """Add spans and grow the vertical band.
