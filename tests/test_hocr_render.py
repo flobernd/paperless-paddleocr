@@ -92,7 +92,7 @@ def test_render_keeps_the_baseline_of_a_line_clamped_at_the_bottom_edge():
     # the box. The baseline is at y = 86.4, 13.6 above the clamped bottom.
     line = Line(box=(10, 80, 100, 120), confidence=90, text="x", baseline=(0.0, -25.0))
     hocr = render_hocr(_page(line, height=100))
-    assert 'title="bbox 10 80 100 100; baseline 0.000000 -14;' in hocr
+    assert 'title="bbox 10 80 100 100; baseline 0.000000 -14"' in hocr
 
 
 def test_render_keeps_the_baseline_of_a_sloped_line_clamped_at_the_left_edge():
@@ -100,4 +100,4 @@ def test_render_keeps_the_baseline_of_a_sloped_line_clamped_at_the_left_edge():
     # the descenders take 6.5 of the 30 px of the box. The baseline is at y = 30.5.
     line = Line(box=(-20, 10, 80, 40), confidence=90, text="x", baseline=(0.1, -5.0))
     hocr = render_hocr(_page(line))
-    assert 'title="bbox 0 10 80 40; baseline 0.100000 -9;' in hocr
+    assert 'title="bbox 0 10 80 40; baseline 0.100000 -9"' in hocr

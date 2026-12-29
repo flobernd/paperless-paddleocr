@@ -196,8 +196,7 @@ def render_hocr(page: Page) -> str:
             x0, y0, x1, y1 = clamp_box(line.box, page.width, page.height)
             out.append(
                 f'<span class="ocr_line" id="line_{line_no}" '
-                f'title="{_format_bbox((x0, y0, x1, y1))}; {_baseline(line, x0, y1)}; '
-                f'x_wconf {line.confidence}">',
+                f'title="{_format_bbox((x0, y0, x1, y1))}; {_baseline(line, x0, y1)}">',
             )
             last = len(line.words) - 1
             for i, word in enumerate(line.words):
