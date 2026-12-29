@@ -27,62 +27,8 @@ jobs:
           globs: "**/*.md\n!docs/superpowers/**"
           config: .markdownlint.yaml
 
-  ruff:
-    name: Ruff
-    runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
-    permissions:
-      contents: read
-      pull-requests: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      # astral-sh/ruff-action replaces the deleted reviewdog/action-ruff-pr;
-      # --output-format=github emits PR annotations. Exact tag: upstream
-      # publishes no floating v4 major alias, so @v4 does not resolve.
-      - name: Run Ruff
-        uses: astral-sh/ruff-action@v4.1.0
-        with:
-          args: "check --output-format=github"
-
-  mypy:
-    name: MyPy
-    runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
-    permissions:
-      contents: read
-      pull-requests: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install mypy and typed runtime deps
-        run: |
-          python -m pip install --upgrade pip mypy
-          python -m pip install .
-
-      # reviewdog/action-mypy was deleted; reviewdog/action-setup installs the
-      # reviewdog CLI, which parses mypy's column output into PR annotations.
-      - name: Install reviewdog
-        uses: reviewdog/action-setup@v1
-
-      - name: Run MyPy with reviewdog
-        run: |
-          mypy --ignore-missing-imports --show-column-numbers --no-pretty --no-error-summary paperless_paddleocr 2>&1 | \
-            reviewdog -name=mypy -efm="%f:%l:%c: %m" \
-              -reporter=github-pr-review -filter-mode=diff_context \
-              -level=warning -fail-on-error=true
-        env:
-          REVIEWDOG_GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  # Gates ruff (lint + format) and mypy on every push and PR; the ruff and
-  # mypy jobs above add inline PR review annotations on pull requests.
+  # Runs ruff and mypy on each push to master and each pull request. The
+  # errors of mypy stand in the log of this job alone.
   static:
     name: Static checks
     runs-on: ubuntu-latest
@@ -100,11 +46,9 @@ jobs:
           python -m pip install --upgrade pip ruff mypy
           python -m pip install .
 
-      # Mirrors the reviewdog `ruff`/`mypy` jobs (which only annotate PRs)
-      # so a direct push to master is gated too. Also gates `ruff format`,
-      # which the reviewdog jobs do not check.
+      # GitHub shows a finding in this format as an annotation of its line.
       - name: Ruff lint
-        run: ruff check .
+        run: ruff check --output-format=github .
 
       - name: Ruff format
         run: ruff format --check .
