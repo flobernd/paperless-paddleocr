@@ -151,16 +151,21 @@ docker build \
 
 Build args:
 
-- `PAPERLESS_TAG`: paperless-ngx base image tag (default `latest`). Set a version tag (`3.0`) for reproducible builds.
+- `PAPERLESS_TAG`: paperless-ngx base image tag (default `latest`). Set a tag that names one release, with three parts
+  such as `3.6.2`, for reproducible builds.
 - `PLUGIN_REF`: Git ref to build the plugin from (default `master`). Set a
   [release tag](https://github.com/flobernd/paperless-paddleocr/releases) for reproducible builds.
+- `PLUGIN_SRC`: source of the plugin (default this repository at `PLUGIN_REF`). Set `.` for the checkout that is the
+  build context.
 
-The result is a drop-in replacement for the paperless-ngx image, and both compose examples build it.
-[`docker/local.Dockerfile`](docker/local.Dockerfile) builds the same image from a local checkout, with the same
-`PAPERLESS_TAG` build arg:
+The result is a drop-in replacement for the paperless-ngx image, and both compose examples build it. In the top folder
+of a checkout, this command builds the image with the plugin of the checkout:
 
 ```bash
-docker build -f docker/local.Dockerfile -t paperless-paddleocr:local .
+docker build \
+    --build-arg PLUGIN_SRC=. \
+    -f examples/Dockerfile \
+    -t paperless-paddleocr:local .
 ```
 
 ### B. Bootstrap script (Compose, no custom image)
@@ -172,15 +177,15 @@ not published to PyPI, so build a wheel first, with either of these:
 # Either:
 pip wheel --no-deps "git+https://github.com/flobernd/paperless-paddleocr.git@master"
 
-# ...or with docker/builder.Dockerfile, whose image holds the wheel in /dist:
-docker build -f docker/builder.Dockerfile -t paddleocr-plugin-builder \
-    "https://github.com/flobernd/paperless-paddleocr.git#master"
+# ...or with the stage plugin of examples/Dockerfile, whose image holds the wheel in /dist:
+docker build -f examples/Dockerfile --target plugin --build-arg PLUGIN_REF=master \
+    -t paddleocr-plugin-builder "https://github.com/flobernd/paperless-paddleocr.git#master"
 docker create --name paddleocr-extract paddleocr-plugin-builder
 docker cp paddleocr-extract:/dist/. ./dist/
 docker rm paddleocr-extract
 ```
 
-Replace `master` with a release tag for a reproducible artifact.
+Replace each `master` with a release tag for a reproducible artifact.
 
 The script goes at the top of `/custom-cont-init.d/`. The artifact, a `paperless_paddleocr-*.whl` or a
 `paperless-paddleocr.tar.gz`, goes into the subdirectory `paperless-paddleocr/`, because the paperless-ngx image runs

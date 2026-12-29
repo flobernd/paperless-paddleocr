@@ -1,23 +1,35 @@
 # syntax=docker/dockerfile:1.7
 #
-# paperless-ngx + paperless-paddleocr, built from a Git ref of the plugin.
+# paperless-ngx + paperless-paddleocr, built from a Git ref or from a checkout
+# of the plugin.
 #
-# Build:
+# Build from a Git ref:
 #   docker build \
 #     --build-arg PLUGIN_REF=master \
 #     -f examples/Dockerfile \
 #     -t paperless-paddleocr .
 #
-# PLUGIN_REF - any tag, branch, or SHA from the plugin repo.
+# Build from a checkout, in its top folder:
+#   docker build \
+#     --build-arg PLUGIN_SRC=. \
+#     -f examples/Dockerfile \
+#     -t paperless-paddleocr:local .
+#
+# With --target plugin, the build ends at an image with the wheel in /dist.
+#
 # PAPERLESS_TAG - paperless-ngx base image tag.
+# PLUGIN_REF - any tag, branch, or SHA from the plugin repo.
+# PLUGIN_SRC - source of the plugin, by default the plugin repo at PLUGIN_REF.
+#   A dot names the build context.
 
-ARG PLUGIN_REF=master
 ARG PAPERLESS_TAG=latest
+ARG PLUGIN_REF=master
+ARG PLUGIN_SRC=https://github.com/flobernd/paperless-paddleocr.git#${PLUGIN_REF}
 
 # --- Stage 1: build the plugin wheel from source --------------------------
 FROM python:3.13-slim AS plugin
-ARG PLUGIN_REF
-ADD https://github.com/flobernd/paperless-paddleocr.git#${PLUGIN_REF} /src
+ARG PLUGIN_SRC
+ADD ${PLUGIN_SRC} /src
 WORKDIR /src
 RUN pip install --no-cache-dir build \
  && python -m build --wheel --outdir /dist

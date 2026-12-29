@@ -1,7 +1,7 @@
 # Builder image: produces the paperless-paddleocr wheel.
 #
-# The image holds the wheel in /dist, from where section B of README.md
-# copies it for the bootstrap script setup.sh.
+# The README of the releases 0.3.0 and 0.3.1 builds this file from the branch
+# master and copies the wheel out of /dist for the bootstrap script setup.sh.
 #
 # Build context is the repo root.
 FROM python:3.12-slim

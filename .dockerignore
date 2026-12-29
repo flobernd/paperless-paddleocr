@@ -1,0 +1,8 @@
+# The build of the plugin reads these four entries. A build/ folder of a
+# checkout, whose stale modules setuptools would pack into the wheel, and a
+# virtual environment stay out of the build context.
+*
+!LICENSE
+!README.md
+!paperless_paddleocr
+!pyproject.toml

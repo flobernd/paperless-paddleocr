@@ -22,8 +22,8 @@
 #
 # Obtain a wheel with either of:
 #   pip wheel --no-deps "git+https://github.com/flobernd/paperless-paddleocr.git@master"
-#   docker build -f docker/builder.Dockerfile -t paddleocr-plugin-builder \
-#       "https://github.com/flobernd/paperless-paddleocr.git#master"
+#   docker build -f examples/Dockerfile --target plugin --build-arg PLUGIN_REF=master \
+#       -t paddleocr-plugin-builder "https://github.com/flobernd/paperless-paddleocr.git#master"
 # The second leaves the wheel in /dist of the image paddleocr-plugin-builder.
 #
 # An installed plugin is kept, so a restart of the container skips the
