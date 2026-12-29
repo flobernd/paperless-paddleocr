@@ -4,9 +4,10 @@ A layout answer gives the text and the box of each block of the page, and no lin
 geometry. A spotting answer gives the text and the box of each line. In the mode ``combined`` the
 spotting answer gives the places of the lines and the layout answer their words: the text of a
 block is split over the spotted lines that lie in the block, each line with the part that its
-spotted text matches. A spotted line without layout text is left out. A block with text and no
-spotted line takes the lines that its text is estimated to fill, from the length of the text and
-the shape of the box. The words of each line are spread across the box of the line.
+spotted text matches. The text of a table is split cell by cell. A spotted line without layout
+text is left out. A block with text and no spotted line takes the lines that its text is
+estimated to fill, from the length of the text and the shape of the box. The words of each line
+are spread across the box of the line.
 
 The server joins a paragraph that goes on in another column into a merged group: the first block
 of the group holds the whole text, and each other block of the group is blank. In ``combined``
@@ -62,6 +63,9 @@ _IMAGE_LINK = re.compile(r"!\[[^\]]*\]\(imgs/[^)]*\)\n*")
 #: The text and the box of a line of a spotting answer.
 _Spotted = tuple[str, BBox]
 
+#: The cell of each spotted line of a printed row of a table, or None for a line without one.
+_Cells = list[int | None]
+
 
 @dataclass
 class _LayoutBlock:
@@ -71,7 +75,7 @@ class _LayoutBlock:
     label: str
     group: int
     reading: list[str]  # the rows of a table, or the lines of the content
-    table: bool
+    rows: list[list[str]]  # the cells of each row of a table, none in another block
     spotted: list[_Spotted] = field(default_factory=list)
 
 
@@ -161,8 +165,8 @@ def _layout_block(block: dict[str, Any]) -> _LayoutBlock:
         box=(int(x0), int(y0), int(x1), int(y1)),
         label=label,
         group=block["group_id"],
-        reading=_text_lines(content) if rows is None else rows,
-        table=rows is not None,
+        reading=_text_lines(content) if rows is None else [" ".join(row) for row in rows],
+        rows=rows or [],
     )
 
 
@@ -197,32 +201,124 @@ def _group_lines(group: list[_LayoutBlock]) -> list[list[Line]]:
 
     The text of the group is split over the spotted lines of all its blocks, in the order of the
     blocks, and a spotted line whose part is empty gives no line. A table block with a spotted
-    line keeps the words of the spotting answer. A group without a spotted line takes estimated
-    lines, those of a merged group from the part of the text that _spread gives each block.
+    line takes the lines of _table_lines. A group without a spotted line takes estimated lines,
+    those of a merged group from the part of the text that _spread gives each block.
     """
     first = group[0]
     # reading_blocks cuts a run of rows at a gutter between two sides of running text, and so
     # reads a table whose cells hold such text down its columns.
-    spotted = [
-        list(itertools.chain(*group_into_lines(block.spotted, bbox_of=lambda line: line[1])))
-        for block in group
-    ]
+    printed = [group_into_lines(block.spotted, bbox_of=lambda line: line[1]) for block in group]
+    spotted = [list(itertools.chain(*rows)) for rows in printed]
     if not any(spotted):
         merged = len(group) > 1
         parts = (
             _spread(first.reading, [block.box for block in group]) if merged else [first.reading]
         )
         return [
-            _estimated_lines(block.box, part, table=block.table)
+            _estimated_lines(block.box, part, table=bool(block.rows))
             for block, part in zip(group, parts, strict=True)
         ]
-    if first.table:
-        return [[_line(text, box) for text, box in spotted[0]]]
+    if first.rows:
+        return [_table_lines(printed[0], first.rows)]
     seen = [text for lines in spotted for text, _ in lines]
     split = iter(_split(" ".join(first.reading), seen))
     return [
         [_placed_line(part, line) for line in lines if (part := next(split))] for lines in spotted
     ]
+
+
+def _table_lines(printed: list[list[_Spotted]], table: list[list[str]]) -> list[Line]:
+    """The lines of a table from its printed rows of spotted lines and the cells of its rows.
+
+    The text of a cell is split over the spotted lines that _place_rows gives it, and the lines
+    stand cell by cell. The text of a cell without a line goes whole behind the text of the last
+    cell before it that has one, or in front of the first such cell where none comes before it.
+    A spotted line without a cell gives no line.
+    """
+    places = _place_rows(
+        [[_letters(seen) for seen, _ in lines] for lines in printed],
+        [[_letters(text) for text in contents] for contents in table],
+    )
+    held: dict[tuple[int, int], list[_Spotted]] = {}
+    for spotted, (row, cells) in zip(printed, places, strict=True):
+        for line, cell in zip(spotted, cells, strict=True):
+            if cell is not None:
+                held.setdefault((row, cell), []).append(line)
+    ahead: list[str] = []
+    texts: list[str] = []
+    taken: list[_Spotted] = []
+    for row, contents in enumerate(table):
+        for cell, text in enumerate(contents):
+            lines = held.get((row, cell), [])
+            if lines:
+                texts += _split(text, [seen for seen, _ in lines])
+                taken += lines
+            elif texts:
+                texts[-1] += f" {text}"
+            else:
+                ahead.append(text)
+    texts[0] = " ".join([*ahead, texts[0]])
+    return [
+        _placed_line(text.strip(), line) for text, line in zip(texts, taken, strict=True) if text
+    ]
+
+
+def _place_rows(printed: list[list[str]], table: list[list[str]]) -> list[tuple[int, _Cells]]:
+    """The table row of each printed row and the cells of its lines, from the letters of both.
+
+    The printed rows keep their order, and several of them stand on one table row where a cell
+    wraps. The choice with the most shared characters wins, and of those with the same count the
+    one with the most table rows, since two equal rows would otherwise share the first. Where that
+    count is equal too, a printed row stays on the table row of the one above it.
+    """
+    # best[t] holds the printed rows behind the current one on the table rows from t on: their
+    # shared characters, the count of their table rows and their places.
+    best: list[tuple[int, int, list[tuple[int, _Cells]]]] = [(0, 0, [])] * (len(table) + 1)
+    for lines in reversed(printed):
+        behind, best = best, []
+        for t in reversed(range(len(table))):
+            shared, cells = _place_lines(lines, table[t])
+            # The next printed row stands on the table row t as well, or on a later one.
+            here = [
+                (shared + more, rows + later, [(t, cells), *places])
+                for later, (more, rows, places) in enumerate(behind[t : t + 2])
+            ]
+            best.insert(0, max([*here, *best[:1]], key=lambda choice: choice[:2]))
+    return best[0][2]
+
+
+def _place_lines(lines: list[str], cells: list[str]) -> tuple[int, _Cells]:
+    """The characters that the lines of a printed row share with their cells, and those cells.
+
+    The lines take the cells from left to right, one on a cell, so that they share the most
+    characters. A line can stay without a cell, as where the row has more lines than cells. Of
+    two choices with the same count, the one that puts a line on a cell wins.
+    """
+    # best[c] holds the lines behind the current one on the cells from c on.
+    best: list[tuple[int, _Cells]] = [(0, [])] * (len(cells) + 1)
+    for line in reversed(lines):
+        behind, best = best, [(best[-1][0], [None, *best[-1][1]])]
+        for c in reversed(range(len(cells))):
+            here = (_shared(line, cells[c]) + behind[c + 1][0], [c, *behind[c + 1][1]])
+            without = (behind[c][0], [None, *behind[c][1]])
+            best.insert(0, max(here, best[0], without, key=lambda choice: choice[0]))
+    return best[0]
+
+
+def _shared(line: str, cell: str) -> int:
+    """The count of characters in the runs that the letters of a line and of a cell share.
+
+    A run of one character counts only where one of the two has fewer than three, because longer
+    texts share single letters by chance.
+    """
+    matcher = difflib.SequenceMatcher(None, line, cell, autojunk=False)
+    least = 1 if min(len(line), len(cell)) < 3 else 2
+    return sum(match.size for match in matcher.get_matching_blocks() if match.size >= least)
+
+
+def _letters(text: str) -> str:
+    """The letters and digits of the text, without case and accents."""
+    return re.sub(r"[\W_]", "", _folded(text))
 
 
 def _split(text: str, spotted: list[str]) -> list[str]:
@@ -330,8 +426,8 @@ def _spread(reading: list[str], boxes: list[BBox]) -> list[list[str]]:
     return parts
 
 
-def _table_rows(content: str) -> list[str] | None:
-    """The text of each row of the HTML table of a table block, or None where it holds no cell.
+def _table_rows(content: str) -> list[list[str]] | None:
+    """The cells with text of each row of the HTML table of a table block, or None without a cell.
 
     The server keeps the answer of the model as the content of a table block when the answer
     holds no table cell, and that content is read as the text of each other block.
@@ -341,7 +437,7 @@ def _table_rows(content: str) -> list[str] | None:
     parser.close()
     if not any(parser.rows):
         return None
-    rows = (" ".join(cell for cell in map(str.strip, row) if cell) for row in parser.rows)
+    rows = ([cell for cell in map(str.strip, row) if cell] for row in parser.rows)
     return [row for row in rows if row]
 
 

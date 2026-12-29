@@ -31,6 +31,13 @@ def _layout(*blocks: dict[str, Any], markdown: str = "") -> dict[str, Any]:
     return {"prunedResult": {"parsing_res_list": list(blocks)}, "markdown": {"text": markdown}}
 
 
+def _table(*rows: tuple[str, ...]) -> dict[str, Any]:
+    """The layout answer of one table in a box of 600 by 200 pixels."""
+    cells = ("".join(f"<td>{cell}</td>" for cell in row) for row in rows)
+    content = "".join(f"<tr>{row}</tr>" for row in cells)
+    return _layout(_block("table", f"<table>{content}</table>", [0, 0, 600, 200]))
+
+
 def _spotting(*items: tuple[str, list[list[int]]]) -> dict[str, Any]:
     return {
         "prunedResult": {
@@ -322,11 +329,15 @@ def test_combined_table_block_reads_its_cells_row_by_row():
     built = build_page(layout, spotting, 1654, 2339, "en")
 
     [table] = [block for block in built.page.blocks if block.box == (147, 686, 1472, 1011)]
+    assert [(line.text, line.box) for line in table.lines[2:4]] == [
+        ("Parts (EUR)", (823, 706, 990, 739)),
+        ("Labour (EUR)", (1154, 706, 1352, 739)),
+    ]
     assert [line.text for line in table.lines] == [
         "Quarter",
         "Visits",
-        "Parts(EUR)",
-        "Labour(EUR)",
+        "Parts (EUR)",
+        "Labour (EUR)",
         "Q1",
         "12",
         "1,480.50",
@@ -344,6 +355,97 @@ def test_combined_table_block_reads_its_cells_row_by_row():
         "1,302.10",
         "2,975.40",
     ]
+
+
+def test_combined_wrapped_cell_stands_on_its_lines_beside_the_amount_of_its_row():
+    layout = _table(
+        ("Dichtungssatz für Rücklauf und Zulauf", "38,40 €"), ("Anfahrt zum Kunden", "35,00 €")
+    )
+    spotting = _spotting(
+        ("Dichtungssatz fur", quad(10, 10, 300, 40)),
+        ("38,40€", quad(410, 10, 500, 40)),
+        ("Rucklauf und Zulauf", quad(10, 60, 330, 90)),
+        ("Anfahrt zum Kunden", quad(10, 110, 310, 140)),
+        ("35,00€", quad(410, 110, 500, 140)),
+    )
+
+    built = build_page(layout, spotting, 600, 200, "de")
+
+    assert _line_words(built) == [
+        ("Dichtungssatz für", (10, 10, 300, 40)),
+        ("Rücklauf und Zulauf", (10, 60, 330, 90)),
+        ("38,40 €", (410, 10, 500, 40)),
+        ("Anfahrt zum Kunden", (10, 110, 310, 140)),
+        ("35,00 €", (410, 110, 500, 140)),
+    ]
+
+
+def test_combined_table_row_with_more_spotted_lines_than_cells_keeps_its_words():
+    layout = _table(("Anfahrt", "35,00 €"))
+    spotting = _spotting(
+        ("Anfahrt", quad(10, 10, 150, 40)),
+        ("35,00", quad(410, 10, 480, 40)),
+        ("€", quad(490, 10, 510, 40)),
+    )
+
+    built = build_page(layout, spotting, 600, 200, "de")
+
+    assert _line_words(built) == [
+        ("Anfahrt", (10, 10, 150, 40)),
+        ("35,00 €", (410, 10, 480, 40)),
+    ]
+
+
+def test_combined_table_cell_without_a_line_goes_whole_behind_the_cell_before_it():
+    layout = _table(("Filter unit", "Replacement of the unit on the roof", "EUR 12,50"))
+    spotting = _spotting(
+        ("Filter unit", quad(10, 10, 150, 40)),
+        ("EUR 12,50", quad(410, 10, 530, 40)),
+    )
+
+    built = build_page(layout, spotting, 600, 200, "en")
+
+    assert _line_words(built) == [
+        ("Filter unit Replacement of the unit on the roof", (10, 10, 150, 40)),
+        ("EUR 12,50", (410, 10, 530, 40)),
+    ]
+
+
+def test_combined_first_table_cell_without_a_line_goes_in_front_of_the_next_one():
+    layout = _table(("7", "Filter unit"))
+    spotting = _spotting(("Filter unit", quad(100, 10, 240, 40)))
+
+    built = build_page(layout, spotting, 600, 200, "en")
+
+    assert _line_words(built) == [("7 Filter unit", (100, 10, 240, 40))]
+
+
+def test_combined_two_equal_table_rows_keep_the_lines_of_each_row():
+    layout = _table(("Fee", "10.00"), ("Fee", "10.00"))
+    spotting = _spotting(
+        ("Fee", quad(10, 10, 60, 40)),
+        ("10.00", quad(410, 10, 500, 40)),
+        ("Fee", quad(10, 60, 60, 90)),
+        ("10.00", quad(410, 60, 500, 90)),
+    )
+
+    built = build_page(layout, spotting, 600, 200, "en")
+
+    assert _line_words(built) == [
+        ("Fee", (10, 10, 60, 40)),
+        ("10.00", (410, 10, 500, 40)),
+        ("Fee", (10, 60, 60, 90)),
+        ("10.00", (410, 60, 500, 90)),
+    ]
+
+
+def test_combined_table_cell_takes_a_line_that_shares_no_character_with_it():
+    layout = _table(("1",))
+    spotting = _spotting(("I", quad(10, 10, 30, 40)))
+
+    built = build_page(layout, spotting, 600, 200, "en")
+
+    assert _line_words(built) == [("1", (10, 10, 30, 40))]
 
 
 def test_merged_groups_of_the_saved_answer_spread_over_their_boxes():

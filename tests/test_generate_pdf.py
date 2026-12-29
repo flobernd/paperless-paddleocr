@@ -10,6 +10,8 @@ import pikepdf
 from pdfminer.high_level import extract_text
 from stub_paddleocr import ocr_answer, quad, vl_answer
 
+_DESCRIPTION = "Wartung der Heizungsanlage einschließlich Prüfung der Umwälzpumpe"
+
 
 def test_generate_pdf_renders_a_textonly_pdf(run_engine, stub):
     stub.answers["ocr"] = ocr_answer(
@@ -67,14 +69,18 @@ def test_unspaced_part_of_a_tall_follower_box_stays_in_the_pdf_text(run_engine, 
     assert extract_text(out_pdf).split() == ["a" * 20, "b" * 180]
 
 
-def test_text_without_a_spotted_line_stays_in_the_pdf_text_behind_a_narrow_digit(run_engine, stub):
-    behind = "Wartung der Heizungsanlage einschließlich Prüfung der Umwälzpumpe"
+def _text_on_a_narrow_digit(run_engine, stub, label: str, content: str) -> str:
+    """The text of the PDF for a block whose one spotted line is the digit 1, higher than wide.
+
+    The words of the block start at one pixel of the narrow box, and the renderer then writes no
+    space between the digit and the word behind it.
+    """
     stub.answers["layout"] = vl_answer(
         {
             "parsing_res_list": [
                 {
-                    "block_label": "text",
-                    "block_content": f"1 {behind}",
+                    "block_label": label,
+                    "block_content": content,
                     "block_bbox": [0, 0, 600, 60],
                     "group_id": 0,
                 }
@@ -89,6 +95,26 @@ def test_text_without_a_spotted_line_stays_in_the_pdf_text_behind_a_narrow_digit
         stub.url("/layout-parsing"), (600, 200), "generate_pdf", paddle_vl_mode="combined"
     )
 
-    # The digit and the word behind it start at one pixel of the narrow box, and the renderer
-    # then writes no space between the two.
-    assert " ".join(extract_text(out_pdf).split()).endswith(behind)
+    return " ".join(extract_text(out_pdf).split())
+
+
+def test_text_without_a_spotted_line_stays_in_the_pdf_text_behind_a_narrow_digit(run_engine, stub):
+    text = _text_on_a_narrow_digit(run_engine, stub, "text", f"1 {_DESCRIPTION}")
+
+    assert text.endswith(_DESCRIPTION)
+
+
+def test_table_cell_without_a_line_stays_in_the_pdf_text_behind_a_narrow_digit(run_engine, stub):
+    content = f"<table><tr><td>1</td><td>{_DESCRIPTION}</td></tr></table>"
+
+    text = _text_on_a_narrow_digit(run_engine, stub, "table", content)
+
+    assert text.endswith(_DESCRIPTION)
+
+
+def test_table_cell_stays_in_the_pdf_text_behind_its_own_narrow_digit(run_engine, stub):
+    content = f"<table><tr><td>1 {_DESCRIPTION}</td></tr></table>"
+
+    text = _text_on_a_narrow_digit(run_engine, stub, "table", content)
+
+    assert text.endswith(_DESCRIPTION)
