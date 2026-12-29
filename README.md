@@ -633,6 +633,12 @@ The first code of `PAPERLESS_OCR_LANGUAGE` labels the page in the hOCR (its `lan
 ocrmypdf selects the font of the text layer by that code. The plugin reports each listed code as supported, so the
 language check of ocrmypdf passes.
 
+A line of a script that runs from right to left, such as Arabic or Hebrew, has these limits. A run of Latin words inside
+such a line reads in reverse in the text layer. With ocrmypdf before 17.11 (paperless-ngx 3.0 holds 17.4.2), the first
+two words of such a line stand in the text layer without a space between them. The strategy `merge` stores the words of
+such a line from the left, so the last word comes first. The reading order of the plugin (see
+[Performance notes](#performance-notes)) takes the columns of such a page from left to right.
+
 > [!NOTE]
 > For languages written without spaces between words (Chinese, Japanese, Thai, ...) the invisible text layer carries a
 > box for each line rather than for each word, so search-hit highlighting in PDF viewers selects whole lines. In the

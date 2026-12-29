@@ -10,6 +10,7 @@ layer.
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -80,12 +81,25 @@ class BuiltPage:
 
 
 def words_from_text(text: str, box: BBox, confidence: int) -> list[Word]:
-    """Words of ``text`` spread across ``box`` for an engine that returned no per-word boxes."""
+    """Words of ``text`` spread across ``box`` for an engine that returned no per-word boxes.
+
+    The list stands from left to right, so a text that runs from the right has its first word at
+    the right edge of ``box`` and at the end of the list. ocrmypdf before 17.14 writes the space
+    behind a word only where the next word of the list starts to the right of it.
+    """
     tokens = text.split()
+    if _runs_from_the_right(text):
+        tokens.reverse()
     return [
         Word(tok, b, confidence)
         for tok, b in zip(tokens, estimate_word_boxes(tokens, box), strict=False)
     ]
+
+
+def _runs_from_the_right(text: str) -> bool:
+    """Whether the first character of ``text`` with a strong direction runs from right to left."""
+    directions = map(unicodedata.bidirectional, text)
+    return next((kind for kind in directions if kind in ("L", "R", "AL")), "L") != "L"
 
 
 def words_baseline(words: Sequence[Word], box: BBox) -> tuple[float, float]:

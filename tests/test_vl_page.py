@@ -149,6 +149,19 @@ def test_spotting_item_gives_one_line_of_its_words():
     assert built.text == "Paperless servat omnia documenta"
 
 
+def test_first_word_of_a_right_to_left_line_stands_at_its_right_edge():
+    built = build_page(None, _spotting(("שלום לך", quad(0, 0, 130, 10))), 200, 200, "he")
+
+    [block] = built.page.blocks
+    [line] = block.lines
+    # The words weigh 4 and 2 letters and the gap half a letter, so a letter takes 20 px.
+    assert [(word.text, word.box) for word in line.words] == [
+        ("לך", (0, 0, 40, 10)),
+        ("שלום", (50, 0, 130, 10)),
+    ]
+    assert built.text == "שלום לך"
+
+
 def test_spotting_item_listed_before_a_higher_one_reads_after_it():
     result = _spotting(
         ("Lower line", [[100, 150], [600, 150], [600, 190], [100, 190]]),
