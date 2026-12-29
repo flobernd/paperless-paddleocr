@@ -26,6 +26,8 @@ lightweight unit suite cannot:
   of a scan, and keeps the text of the archive where ocrmypdf skipped a page
   or left text of the input in the archive, and where the ``validate`` hook
   of the plugin fails
+* a scan with a form field, which ocrmypdf refuses in a ``redo`` run and
+  paperless-ngx then runs as in ``force`` mode, gets the markdown of each page
 * the Tesseract program of the image reads a page turned upside down as
   180 degrees
 * the registry gives a PDF to the parser only while remote parsers are
@@ -395,6 +397,25 @@ def _add_visible_text(pdf_path: Path, *, page: int) -> None:
         pdf.save(pdf_path)
 
 
+def _add_form_field(pdf_path: Path) -> None:
+    """Give the first page a text field, which makes the PDF a fillable form."""
+    import pikepdf
+
+    with pikepdf.open(pdf_path, allow_overwriting_input=True) as pdf:
+        field = pdf.make_indirect(
+            pikepdf.Dictionary(
+                Type=pikepdf.Name.Annot,
+                Subtype=pikepdf.Name.Widget,
+                Rect=[72, 72, 272, 92],
+                FT=pikepdf.Name.Tx,
+                T=pikepdf.String("name"),
+            )
+        )
+        pdf.pages[0].obj.Annots = pikepdf.Array([field])
+        pdf.Root.AcroForm = pikepdf.Dictionary(Fields=pikepdf.Array([field]))
+        pdf.save(pdf_path)
+
+
 def check_redo_content() -> None:
     # Runs after django.setup() in check_parser_imports.
     import os
@@ -507,6 +528,19 @@ def check_redo_content() -> None:
                 f"the redo content after a failed hook is not the text of the archive: {content!r}"
             )
         _ok("a hook that fails leaves the document with the text of the archive")
+
+        # ocrmypdf refuses a redo run of a PDF with a fillable form, and paperless-ngx
+        # then runs the file again as in force mode. That run turns each page into an
+        # image, so the archive keeps no text of the input.
+        form = _write_scan(tmp / "form.pdf", pages=2)
+        _add_form_field(form)
+        content, _ = redo(form)
+        if f"\n\n{stub_paddleocr.HEADING}" not in content:
+            _fail(
+                "the content of the forced run after a refused redo run is not the "
+                f"markdown of each page: {content!r}"
+            )
+        _ok("a scan with a form field gets the markdown of the forced run")
 
 
 def check_rotation() -> None:
