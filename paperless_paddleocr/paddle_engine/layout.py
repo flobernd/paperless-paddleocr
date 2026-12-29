@@ -316,9 +316,7 @@ def _strips(
             parts = [] if apart else _clear_parts(row_runs, lo, hi, min_width)
             # The rows above start their text on the right at hi and are no evidence at an
             # edge further left, so the strip as it stood is a strip of its own.
-            if not parts or any(
-                hi - part_hi > EDGE_TOLERANCE * line_height for _, part_hi in parts
-            ):
+            if not parts or hi - parts[0][1] > EDGE_TOLERANCE * line_height:
                 strips.extend((top, k, lo, hi) for top in starts)
             for part in parts:
                 below[part] |= starts
