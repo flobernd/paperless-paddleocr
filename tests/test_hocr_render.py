@@ -25,13 +25,12 @@ def _page(line: Line, *, width: int = 400, height: int = 300) -> Page:
         width=width,
         height=height,
         lang="en",
-        ocr_system="test",
         blocks=[Block(box=line.box, lines=[line])],
     )
 
 
 def _line(word: Word) -> Line:
-    return Line(box=word.box, confidence=word.confidence, text=word.text, words=[word])
+    return Line(box=word.box, text=word.text, words=[word])
 
 
 def test_render_drops_xml_invalid_characters_from_words():
@@ -92,7 +91,7 @@ def test_render_keeps_one_pixel_for_a_box_below_the_bottom_edge():
 def test_render_keeps_the_baseline_of_a_line_clamped_at_the_bottom_edge():
     # The fitted baseline is at y = 120 - 25 = 95, and the descenders take 8.6 of the 40 px of
     # the box. The baseline is at y = 86.4, 13.6 above the clamped bottom.
-    line = Line(box=(10, 80, 100, 120), confidence=90, text="x", baseline=(0.0, -25.0))
+    line = Line(box=(10, 80, 100, 120), text="x", baseline=(0.0, -25.0))
     hocr = render_hocr(_page(line, height=100))
     assert 'title="bbox 10 80 100 100; baseline 0.000000 -14"' in hocr
 
@@ -102,6 +101,6 @@ def test_render_keeps_the_baseline_of_a_sloped_line_clamped_at_the_left_edge(slo
     # The slope rises 10 of the 30 px of the box, and the descenders take 4.3 of the other 20. At
     # the clamped left edge x = 0 the fitted baseline is at y = 40 - 5 + 0.1 * 20 = 37 for the slope
     # 0.1 and at y = 33 for the slope -0.1. The baseline is at y = 32.7 and at y = 28.7.
-    line = Line(box=(-20, 10, 80, 40), confidence=90, text="x", baseline=(slope, -5.0))
+    line = Line(box=(-20, 10, 80, 40), text="x", baseline=(slope, -5.0))
     hocr = render_hocr(_page(line))
     assert f'title="bbox 0 10 80 40; baseline {slope:.6f} {constant}"' in hocr

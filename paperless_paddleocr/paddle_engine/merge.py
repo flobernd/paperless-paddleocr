@@ -115,7 +115,6 @@ def _merge_page(
         width=width,
         height=height,
         lang=lang,
-        ocr_system="paperless-paddleocr multi-lang merge",
         blocks=[Block(box=line.box, lines=[line]) for block in blocks for line in block],
     )
     text = "\n\n".join("\n".join(line.text for line in block) for block in blocks)
@@ -131,7 +130,6 @@ def _line(words: list[Word]) -> Line:
     box = union_boxes(w.box for w in words)
     return Line(
         box=box,
-        confidence=round(sum(w.confidence for w in words) / len(words)),
         text=" ".join(w.text for w in words),
         words=words,
         baseline=words_baseline(words, box),

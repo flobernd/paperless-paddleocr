@@ -25,12 +25,10 @@ from paperless_paddleocr.paddle_engine.hocr import (
     words_from_text,
 )
 
-OCR_SYSTEM = "PaddleOCR via paperless-paddleocr"
-
 
 def build_page(pruned: dict[str, Any], width: int, height: int, lang: str) -> BuiltPage:
     """The page of an answer of the OCR pipeline, ordered, with its plain text."""
-    page = Page(width=width, height=height, lang=lang, ocr_system=OCR_SYSTEM)
+    page = Page(width=width, height=height, lang=lang)
     token_lines = pruned.get("text_word", [])
     token_boxes = pruned.get("text_word_boxes", [])
     lines = zip(pruned["rec_texts"], pruned["rec_scores"], pruned["rec_polys"], strict=True)
@@ -51,7 +49,6 @@ def build_page(pruned: dict[str, Any], width: int, height: int, lang: str) -> Bu
             words = words_from_text(text, box, confidence)
         line = Line(
             box=box,
-            confidence=confidence,
             text=text,
             words=words,
             baseline=words_baseline(words, box),

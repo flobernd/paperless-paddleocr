@@ -42,8 +42,6 @@ from paperless_paddleocr.paddle_engine.layout import group_into_lines
 #: PaddleOCR-VL returns no confidence for a word, and the text layer needs an ``x_wconf``.
 VL_CONFIDENCE = 95
 
-_OCR_SYSTEM = "PaddleOCR-VL via paperless-paddleocr"
-
 #: A glyph is about half as wide as its font size, and the next line starts
 #: about 1.2 font sizes lower. The two give the number of lines that a text
 #: of a known length fills in a box of a known shape.
@@ -94,7 +92,7 @@ def build_page(
     """
     if layout is not None:
         return _blocks_page(layout, _spotted_lines(spotting), width, height, lang)
-    page = Page(width=width, height=height, lang=lang, ocr_system=_OCR_SYSTEM)
+    page = Page(width=width, height=height, lang=lang)
     page.blocks = [
         Block(box=box, lines=[_line(text, box)]) for text, box in _spotted_lines(spotting)
     ]
@@ -124,7 +122,7 @@ def _spotted_lines(result: dict[str, Any] | None) -> list[_Spotted]:
 def _line(text: str, box: BBox) -> Line:
     """The line of a PaddleOCR-VL text, with its words spread across the box."""
     words = words_from_text(text, box, VL_CONFIDENCE)
-    return Line(box=box, confidence=VL_CONFIDENCE, text=text, words=words)
+    return Line(box=box, text=text, words=words)
 
 
 def _blocks_page(
@@ -137,7 +135,7 @@ def _blocks_page(
     text holds the text of each block, and a paragraph that the server joined into a merged group
     stays whole there and in the markdown.
     """
-    page = Page(width=width, height=height, lang=lang, ocr_system=_OCR_SYSTEM)
+    page = Page(width=width, height=height, lang=lang)
     blocks = [_layout_block(block) for block in result["prunedResult"]["parsing_res_list"]]
     for text, box in spotted:
         cx = (box[0] + box[2]) / 2

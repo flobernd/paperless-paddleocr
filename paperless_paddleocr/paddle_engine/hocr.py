@@ -54,7 +54,6 @@ class Line:
     """
 
     box: BBox
-    confidence: int
     text: str
     words: list[Word] = field(default_factory=list)
     baseline: tuple[float, float] = (0.0, 0.0)
@@ -75,7 +74,6 @@ class Page:
     width: int
     height: int
     lang: str  # code of the language setting, such as deu, by which ocrmypdf picks the font
-    ocr_system: str
     blocks: list[Block] = field(default_factory=list)
 
 
@@ -188,7 +186,7 @@ def render_hocr(page: Page) -> str:
         "<head>",
         "<title></title>",
         '<meta http-equiv="content-type" content="text/html; charset=utf-8" />',
-        f'<meta name="ocr-system" content="{_attr(page.ocr_system)}" />',
+        '<meta name="ocr-system" content="paperless-paddleocr" />',
         '<meta name="ocr-capabilities" content="ocr_page ocr_carea ocr_par ocr_line ocrx_word" />',
         "</head>",
         "<body>",
