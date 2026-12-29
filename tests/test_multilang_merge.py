@@ -14,9 +14,6 @@ import pytest
 from stub_paddleocr import ocr_answer, pruned_page
 
 from paperless_paddleocr import ocrmypdf_plugin
-from paperless_paddleocr.paddle_engine.hocr import Page, Word, write_document
-from paperless_paddleocr.paddle_engine.layout import reading_blocks
-from paperless_paddleocr.paddle_engine.merge import _merged_page
 
 #: The one line of a page that has two spaces, where a join of its words has one.
 _SPACED = {
@@ -26,13 +23,6 @@ _SPACED = {
     "text_word": [["a", "  ", "b"]],
     "text_word_boxes": [[[0, 0, 20, 10], [20, 0, 40, 10], [40, 0, 60, 10]]],
 }
-
-
-def _merged_hocr(words: list[Word], hocr_lang: str) -> Page:
-    """The page that ``_merged_page`` builds for ``words`` on a 200x100 image."""
-    return _merged_page(
-        reading_blocks(words, bbox_of=lambda w: w.box), 200, 100, hocr_lang=hocr_lang
-    )
 
 
 def _hocr_words(hocr: Path) -> list[str]:
@@ -249,18 +239,14 @@ def test_merged_line_carries_the_slope_of_its_word_bottoms(generate):
     assert "; baseline -0.080000 " in line.get("title")
 
 
-def test_merged_hocr_groups_words_into_lines(tmp_path):
+def test_merged_hocr_groups_words_into_lines(generate):
     from lxml import html
 
-    out = tmp_path / "m.hocr"
-    words = [
-        Word("hello", (0, 0, 50, 20), 90),
-        Word("world", (60, 0, 110, 20), 90),
-        Word("below", (0, 40, 50, 60), 90),
+    passes = [
+        pruned_page(("hello", (0, 0, 50, 20), 0.9), ("below", (0, 40, 50, 60), 0.9)),
+        pruned_page(("world", (60, 0, 110, 20), 0.9)),
     ]
-    write_document(_merged_hocr(words, "deu"), out, tmp_path / "m.txt", sidecar="")
-    tree = html.parse(str(out))
-    lines = tree.findall('.//{*}span[@class="ocr_line"]')
-    assert len(lines) == 2  # not one line per word
-    first_line_words = ["".join(s.itertext()) for s in lines[0].findall("{*}span")]
-    assert first_line_words == ["hello", "world"]
+    out_hocr, _, _ = generate("merge", passes)
+    lines = html.parse(str(out_hocr)).findall('.//{*}span[@class="ocr_line"]')
+    words = [["".join(s.itertext()) for s in line.findall("{*}span")] for line in lines]
+    assert words == [["hello", "world"], ["below"]]

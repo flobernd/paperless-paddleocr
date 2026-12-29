@@ -80,18 +80,6 @@ def _page_of(
     return vl_page.build_page(layout, spotting, width, height, lang)
 
 
-def _combined_page(
-    passes: dict[str, BuiltPage], options: Any, width: int, height: int, lang: str
-) -> BuiltPage:
-    """The page of several passes, keyed by the URL of their server, by the strategy option."""
-    strategy = MULTI_LANG_STRATEGY.of(options)
-    log.info("PaddleOCR passes on %d servers, strategy=%s", len(passes), strategy)
-    per_pass_words = {url: merge.page_words(built.page) for url, built in passes.items()}
-    if strategy == "winner":
-        return passes[merge.winner(per_pass_words)]
-    return merge.merge_page(per_pass_words, width, height, lang)
-
-
 def _sidecar(built: BuiltPage, options: Any) -> str:
     # ocrmypdf joins the page texts with a form feed, which paperless-ngx turns into a
     # space and removes after a line break. One line break therefore starts the next page
@@ -182,7 +170,9 @@ class PaddleOCREngine(OcrEngine):
         if len(passes) == 1:
             [built] = passes.values()
         else:
-            built = _combined_page(passes, options, width, height, lang)
+            strategy = MULTI_LANG_STRATEGY.of(options)
+            log.info("PaddleOCR passes on %d servers, strategy=%s", len(passes), strategy)
+            built = merge.combine(passes, strategy)
         write_document(built.page, output_hocr, output_text, sidecar=_sidecar(built, options))
 
     @staticmethod

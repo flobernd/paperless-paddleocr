@@ -1,14 +1,14 @@
 """The choice and the merge of the pages that the passes over several servers give.
 
 When :class:`~paperless_paddleocr.paddle_engine.PaddleOCREngine` runs one pass
-for each ``ocr`` entry of the server list, the passes are keyed by the URL of
-their server. The ``winner`` strategy picks the pass with the highest score, the
-sum of the confidence of each word times the count of its letters and digits,
-and the engine writes the page of that pass as it stands. The ``merge`` strategy
-keeps the word boxes of all passes that survive an NMS, in which a word with a
-letter or a digit goes before a word of punctuation alone and the confidence
-orders the words of each kind. :func:`_merged_page` builds the page of the
-hOCR from the words that remain.
+for each ``ocr`` entry of the server list, :func:`combine` makes one page of the
+passes, which are keyed by the URL of their server. The ``winner`` strategy picks
+the pass with the highest score, the sum of the confidence of each word times the
+count of its letters and digits, and gives the page of that pass as it stands.
+The ``merge`` strategy keeps the word boxes of all passes that survive an NMS, in
+which a word with a letter or a digit goes before a word of punctuation alone and
+the confidence orders the words of each kind, and builds a page from the words
+that remain.
 """
 
 from __future__ import annotations
@@ -38,7 +38,17 @@ _NMS_IOU_THRESHOLD = 0.5
 _NMS_BAND_PX = 32
 
 
-def page_words(page: Page) -> list[Word]:
+def combine(passes: dict[str, BuiltPage], strategy: str) -> BuiltPage:
+    """The page of several passes, keyed by the URL of their server, by ``strategy``."""
+    per_pass_words = {url: _page_words(built.page) for url, built in passes.items()}
+    if strategy == "winner":
+        return passes[_winner(per_pass_words)]
+    # The passes read one image under one language setting, so any page gives both.
+    page = next(iter(passes.values())).page
+    return _merge_page(per_pass_words, width=page.width, height=page.height, lang=page.lang)
+
+
+def _page_words(page: Page) -> list[Word]:
     """Every word of ``page`` that has text, in the block order of the hOCR of its pass.
 
     It takes a page that :func:`~paperless_paddleocr.paddle_engine.hocr.order_page`
@@ -58,7 +68,7 @@ def page_words(page: Page) -> list[Word]:
     return words
 
 
-def winner(per_pass_words: dict[str, list[Word]]) -> str:
+def _winner(per_pass_words: dict[str, list[Word]]) -> str:
     """The key, the URL of a server, of the pass whose words have the highest score.
 
     The score of a pass is the sum of the confidence of each word times the
@@ -82,13 +92,13 @@ def winner(per_pass_words: dict[str, list[Word]]) -> str:
     return winner_url
 
 
-def merge_page(
-    per_pass_words: dict[str, list[Word]],
-    width: int,
-    height: int,
-    lang: str,
+def _merge_page(
+    per_pass_words: dict[str, list[Word]], *, width: int, height: int, lang: str
 ) -> BuiltPage:
-    """The page and the sidecar of the NMS merge, labelled with the language ``lang``."""
+    """The page and the sidecar of the NMS merge, labelled with the language ``lang``.
+
+    The blank line between two blocks of the sidecar gives paperless-ngx paragraphs.
+    """
     flat = [w for words in per_pass_words.values() for w in words]
     merged = _nms_merge(flat)
     log.debug(
@@ -97,9 +107,34 @@ def merge_page(
         len(per_pass_words),
         len(merged),
     )
-    blocks = reading_blocks(merged, bbox_of=lambda w: w.box)
-    return BuiltPage(
-        page=_merged_page(blocks, width, height, hocr_lang=lang), text=_blocks_to_text(blocks)
+    blocks = [
+        [_line(words) for words in block]
+        for block in reading_blocks(merged, bbox_of=lambda w: w.box)
+    ]
+    page = Page(
+        width=width,
+        height=height,
+        lang=lang,
+        ocr_system="paperless-paddleocr multi-lang merge",
+        blocks=[Block(box=line.box, lines=[line]) for block in blocks for line in block],
+    )
+    text = "\n\n".join("\n".join(line.text for line in block) for block in blocks)
+    return BuiltPage(page=page, text=text)
+
+
+def _line(words: list[Word]) -> Line:
+    """The line of ``words``, which stand from left to right.
+
+    A line of several words gives ocrmypdf the baseline of the line and a PDF viewer a sane
+    text selection.
+    """
+    box = union_boxes(w.box for w in words)
+    return Line(
+        box=box,
+        confidence=round(sum(w.confidence for w in words) / len(words)),
+        text=" ".join(w.text for w in words),
+        words=words,
+        baseline=words_baseline(words, box),
     )
 
 
@@ -118,28 +153,15 @@ def _alnum_count(text: str) -> int:
     return sum(ch.isalnum() for ch in text)
 
 
-def _blocks_to_text(blocks: list[list[list[Word]]]) -> str:
-    """Render reading-ordered blocks to plain text.
-
-    Blocks come from :func:`layout.reading_blocks` (column bands plus
-    full-width flow). The words of a line are joined with a space, the lines
-    of a block with a line break and the blocks with a blank line, so
-    downstream consumers (paperless UI, full-text indexer) see paragraphs.
-    """
-    return "\n\n".join(
-        "\n".join(" ".join(w.text for w in line) for line in block) for block in blocks
-    )
-
-
 def _nms_merge(words: list[Word]) -> list[Word]:
     """Greedy NMS by rank, then re-order for reading.
 
     A word with a letter or a digit goes before each word of punctuation
     alone, whatever their confidences, and the descending confidence orders
-    the words of each kind. Surviving words are re-sequenced through
-    :func:`layout.reading_blocks` so the merged hOCR and sidecar read in
-    banded reading order: column bands left-to-right, lines top-to-bottom
-    within each band.
+    the words of each kind. The surviving words come back in the order of
+    :func:`layout.reading_blocks`. :func:`_merge_page` runs it once more to
+    build the page, and the order of this run settles the ties between words
+    with one bottom edge.
     """
     # Kept words are indexed by the horizontal bands they touch. IoU is zero
     # for vertically disjoint boxes, so a candidate only needs the kept words
@@ -168,35 +190,3 @@ def _nms_merge(words: list[Word]) -> list[Word]:
     return [
         w for block in reading_blocks(kept, bbox_of=lambda w: w.box) for line in block for w in line
     ]
-
-
-def _merged_page(
-    blocks: list[list[list[Word]]],
-    page_w: int,
-    page_h: int,
-    *,
-    hocr_lang: str,
-) -> Page:
-    """Page from reading-ordered blocks, so the merged hOCR carries real lines.
-
-    Grouped lines (rather than one line per word) give ocrmypdf's renderer
-    line-level baselines and give PDF viewers sane text selection.
-    """
-    page = Page(
-        width=page_w,
-        height=page_h,
-        lang=hocr_lang,
-        ocr_system="paperless-paddleocr multi-lang merge",
-    )
-    for block in blocks:
-        for line_words in block:
-            box = union_boxes(w.box for w in line_words)
-            line = Line(
-                box=box,
-                confidence=round(sum(w.confidence for w in line_words) / len(line_words)),
-                text=" ".join(w.text for w in line_words),
-                words=list(line_words),
-                baseline=words_baseline(line_words, box),
-            )
-            page.blocks.append(Block(box=box, lines=[line]))
-    return page
