@@ -146,8 +146,8 @@ class PaperlessPaddleParser(RasterisedDocumentParser):
         # A user arg keeps precedence over these environment values.
         for option, value in self._env_args.items():
             args.setdefault(option, value)
-        # The validate hook writes to this path, so a path from the user args
-        # would let it overwrite a file that the worker can write.
+        # The validate hook creates a file at this path, so a path from the user
+        # args would let it create one wherever the worker can write.
         args.pop("paddle_mask_report", None)
         # Set after the user arguments, so that the report lies where
         # extract_text looks for it.
