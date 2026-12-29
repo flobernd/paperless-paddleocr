@@ -675,7 +675,10 @@ except under the strategy `merge`, which orders the words of a page and reads it
 the gutter clear. Columns of short entries such as an index can read row by row, and columns with less evidence read
 across. A row that narrows a gutter at its left edge, or several small steps of its right edge, can take a run of
 columns under that evidence, and the run then reads across. Rotated text and wrap-around figures can still produce odd
-ordering. Open an issue with a fixture if you hit something that should be fixable.
+ordering. A long line that runs down the page is in the stored text and not in the text layer of the archive PDF,
+because ocrmypdf leaves a line of that shape out, and where paperless-ngx takes the content from the archive PDF, as
+under a page limit (`PAPERLESS_OCR_PAGES`), the line is in neither. Open an issue with a fixture if you hit something
+that should be fixable.
 
 ## Troubleshooting
 
