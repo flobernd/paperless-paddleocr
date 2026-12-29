@@ -40,12 +40,11 @@ Exit code is non-zero on the first failed check so the workflow fails loudly.
 from __future__ import annotations
 
 import importlib.metadata
-import importlib.util
 import sys
 from pathlib import Path
-from types import ModuleType
 
-_TESTS = Path(__file__).resolve().parent
+import stub_paddleocr
+from e2e import make_test_page
 
 #: The words of the old text layer that the redo checks give a scan.
 OLD_LAYER = "OLDLAYER zebra quartz"
@@ -58,19 +57,6 @@ def _fail(msg: str) -> None:
 
 def _ok(msg: str) -> None:
     print(f"  PASS  {msg}", flush=True)
-
-
-def _load(name: str, path: Path) -> ModuleType:
-    # By path, because neither tests/ nor tests/e2e/ is a package. The module
-    # enters sys.modules before it runs, since dataclasses looks a class's
-    # module up there to resolve the string annotations of the stub.
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        _fail(f"cannot load {path}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
 
 
 def check_entry_point() -> None:
@@ -233,9 +219,6 @@ def check_document_run() -> None:
 
     from paperless_paddleocr.parser import PaperlessPaddleParser
 
-    stub_paddleocr = _load("stub_paddleocr", _TESTS / "stub_paddleocr.py")
-    make_test_page = _load("make_test_page", _TESTS / "e2e" / "make_test_page.py")
-
     def parse(png: Path, environment: dict[str, str]) -> tuple[str, str]:
         """The content and the text of the archive of one run of the parser."""
         # patch.dict undoes each change to the environment, the one of the
@@ -284,7 +267,6 @@ def _write_scan(path: Path, pages: int = 1) -> Path:
     """Write a PDF whose pages are images of the test page and hold no text."""
     from PIL import Image
 
-    make_test_page = _load("make_test_page", _TESTS / "e2e" / "make_test_page.py")
     png = path.with_suffix(".png")
     make_test_page.write_page(png)
     with Image.open(png) as page:
@@ -426,8 +408,6 @@ def check_redo_content() -> None:
     from paperless_paddleocr import ocrmypdf_plugin
     from paperless_paddleocr.parser import PaperlessPaddleParser
 
-    stub_paddleocr = _load("stub_paddleocr", _TESTS / "stub_paddleocr.py")
-
     with tempfile.TemporaryDirectory() as tmp_name, stub_paddleocr.StubServer() as stub:
         tmp = Path(tmp_name)
         markdown = {
@@ -536,7 +516,6 @@ def check_rotation() -> None:
 
     from paperless_paddleocr.paddle_engine import PaddleOCREngine
 
-    make_test_page = _load("make_test_page", _TESTS / "e2e" / "make_test_page.py")
     with tempfile.TemporaryDirectory() as tmp_name:
         upright, turned = Path(tmp_name) / "upright.png", Path(tmp_name) / "turned.png"
         make_test_page.write_page(upright)

@@ -2,7 +2,7 @@
 
 It answers with the saved answers of real servers of release 3.8.0 in ``fixtures/`` until a test
 sets an answer of its own, and it records each request that it receives. It uses the standard
-library alone, because the smoke test loads it by its path in the paperless-ngx image.
+library alone, because the smoke test imports it in the paperless-ngx image.
 """
 
 from __future__ import annotations
