@@ -296,7 +296,7 @@ def _strips(
     bottoms: list[int],
     overlapping: list[list[int]],
     line_height: float,
-) -> set[tuple[int, int, float, float]]:
+) -> list[tuple[int, int, float, float]]:
     """Each strip of a region as ``(top, bottom, lo, hi)``.
 
     A strip is the range from ``lo`` to ``hi`` over ``rows[top:bottom]``, into which no run of
@@ -305,7 +305,7 @@ def _strips(
     """
     min_width = max(MIN_GUTTER_PX, MIN_GAP_RATIO * line_height)
     runs = [_runs(row, MIN_GAP_RATIO) for row in rows]
-    strips: set[tuple[int, int, float, float]] = set()
+    strips: list[tuple[int, int, float, float]] = []
     # Each range that the rows above leave clear, with the rows in which its strips start. A range
     # runs down the same rows whichever row it starts in, so its strips go down together.
     clear: dict[tuple[float, float], set[int]] = {}
@@ -319,7 +319,7 @@ def _strips(
             if not parts or any(
                 hi - part_hi > EDGE_TOLERANCE * line_height for _, part_hi in parts
             ):
-                strips.update((top, k, lo, hi) for top in starts)
+                strips.extend((top, k, lo, hi) for top in starts)
             for part in parts:
                 below[part] |= starts
         # The lines of two offset columns, and a tall heading and the lines beside it, fall
@@ -331,7 +331,7 @@ def _strips(
                 below[gap].add(k)
         clear = below
     for (lo, hi), starts in clear.items():
-        strips.update((top, len(rows), lo, hi) for top in starts)
+        strips.extend((top, len(rows), lo, hi) for top in starts)
     return strips
 
 
