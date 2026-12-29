@@ -42,6 +42,7 @@ from __future__ import annotations
 import importlib.metadata
 import sys
 from pathlib import Path
+from typing import Any
 
 import stub_paddleocr
 from e2e import make_test_page
@@ -280,6 +281,21 @@ def _write_scan(path: Path, pages: int = 1) -> Path:
     return path
 
 
+def _fonts(pdf: Any) -> Any:
+    """The font resource ``/FSmoke`` of the text that the redo checks write."""
+    import pikepdf
+
+    font = pdf.make_indirect(
+        pikepdf.Dictionary(
+            Type=pikepdf.Name.Font,
+            Subtype=pikepdf.Name.Type1,
+            BaseFont=pikepdf.Name.Helvetica,
+            Encoding=pikepdf.Name.WinAnsiEncoding,
+        )
+    )
+    return pikepdf.Dictionary(FSmoke=font)
+
+
 def _add_old_layer(
     pdf_path: Path, *, page: int = 0, where: str = "page", kept: bool = False
 ) -> None:
@@ -327,15 +343,7 @@ def _add_old_layer(
 
         visible_end = "0 Tr ( ) Tj " if kept else ""
         ops = f"BT /FSmoke 14 Tf 3 Tr 72 72 Td ({OLD_LAYER}) Tj {visible_end}ET\n"
-        font = pdf.make_indirect(
-            pikepdf.Dictionary(
-                Type=pikepdf.Name.Font,
-                Subtype=pikepdf.Name.Type1,
-                BaseFont=pikepdf.Name.Helvetica,
-                Encoding=pikepdf.Name.WinAnsiEncoding,
-            )
-        )
-        fonts = pikepdf.Dictionary(FSmoke=font)
+        fonts = _fonts(pdf)
 
         def form(content: bytes, **resources):
             stream = pdf.make_stream(content)
@@ -381,15 +389,7 @@ def _add_visible_text(pdf_path: Path, *, page: int) -> None:
 
     with pikepdf.open(pdf_path, allow_overwriting_input=True) as pdf:
         target = pdf.pages[page]
-        font = pdf.make_indirect(
-            pikepdf.Dictionary(
-                Type=pikepdf.Name.Font,
-                Subtype=pikepdf.Name.Type1,
-                BaseFont=pikepdf.Name.Helvetica,
-                Encoding=pikepdf.Name.WinAnsiEncoding,
-            )
-        )
-        target.obj.Resources.Font = pikepdf.Dictionary(FSmoke=font)
+        target.obj.Resources.Font = _fonts(pdf)
         ops = f"q BT /FSmoke 14 Tf 0 Tr 72 72 Td ({OLD_LAYER}) Tj ET Q\n"
         target.contents_add(pdf.make_stream(ops.encode("ascii")))
         pdf.save(pdf_path)
