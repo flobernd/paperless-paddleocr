@@ -30,7 +30,7 @@ def parse_servers(value: str) -> list[Server]:
     if not value.strip():
         raise ValueError(
             f"{SERVERS.label} names no server. Set it to the URL of a PaddleOCR server, as the "
-            'section "Updating" of the README describes.'
+            f'section "{SERVERS.variable}" of the README describes.'
         )
     servers = [_parse_entry(entry.strip()) for entry in value.split(",")]
     if len(servers) > 1 and any(server.kind == "vl" for server in servers):

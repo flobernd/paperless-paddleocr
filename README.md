@@ -290,7 +290,8 @@ a `paddle_vl_api_key` with a warning in each run, as the row of `PAPERLESS_OCR_U
 
 `PAPERLESS_PADDLEOCR_MULTI_LANG_STRATEGY` and `PAPERLESS_PADDLEOCR_SCORE` stay. The strategy combines the passes of
 several `ocr` servers where it combined the passes of several languages. `PAPERLESS_PADDLEOCR_SERVERS` is required:
-until it is set, each document fails with an error that names the variable and this section.
+until it is set, each document fails with an error that names the variable and the section
+[`PAPERLESS_PADDLEOCR_SERVERS`](#paperless_paddleocr_servers).
 
 The parser now counts as a remote service in each installation, so
 [`PAPERLESS_REMOTE_OCR_MODE`](#paperless_remote_ocr_mode) applies to it. An installation that ran `classic-cpu` or
