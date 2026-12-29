@@ -39,5 +39,5 @@ bootstrap/
 # Local test harness (not part of the distributed package)
 test-run/
 
-# Local docker deployment (contains .env secrets, staged tarball, consume dir)
+# Local docker deployment (contains .env secrets, staged wheel, consume dir)
 deploy/
