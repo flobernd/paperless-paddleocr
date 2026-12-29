@@ -93,10 +93,8 @@ def build_page(
     """
     if layout is not None:
         return _blocks_page(layout, _spotted_lines(spotting), width, height, lang)
-    page = Page(width=width, height=height, lang=lang)
-    page.blocks = [
-        Block(box=box, lines=[_line(text, box)]) for text, box in _spotted_lines(spotting)
-    ]
+    blocks = [Block(box=box, lines=[_line(text, box)]) for text, box in _spotted_lines(spotting)]
+    page = Page(width=width, height=height, lang=lang, blocks=blocks)
     return BuiltPage(page=page, text=order_page(page))
 
 
