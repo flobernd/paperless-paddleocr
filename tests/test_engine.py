@@ -41,8 +41,18 @@ _REQUEST_FIELDS = {
 #: A layout answer whose list order puts the lower block first.
 _LOWER_THEN_UPPER = {
     "parsing_res_list": [
-        {"block_label": "text", "block_content": "Lower block", "block_bbox": [100, 500, 600, 540]},
-        {"block_label": "text", "block_content": "Upper block", "block_bbox": [100, 100, 600, 140]},
+        {
+            "block_label": "text",
+            "block_content": "Lower block",
+            "block_bbox": [100, 500, 600, 540],
+            "group_id": 0,
+        },
+        {
+            "block_label": "text",
+            "block_content": "Upper block",
+            "block_bbox": [100, 100, 600, 140],
+            "group_id": 1,
+        },
     ]
 }
 
@@ -123,7 +133,12 @@ def test_combined_page_keeps_the_order_of_the_block_list(run_engine, stub):
 
 
 def test_markdown_sidecar_ends_with_a_blank_line(run_engine, stub):
-    body = {"block_label": "text", "block_content": "Body", "block_bbox": [100, 100, 600, 140]}
+    body = {
+        "block_label": "text",
+        "block_content": "Body",
+        "block_bbox": [100, 100, 600, 140],
+        "group_id": 0,
+    }
     stub.answers["layout"] = vl_answer({"parsing_res_list": [body]}, "# Title\n\nBody\n")
 
     _, sidecar = run_engine(
@@ -148,7 +163,12 @@ _SPOTTING_WITH_MARKDOWN = vl_answer(
 _LAYOUT_WITHOUT_MARKDOWN = vl_answer(
     {
         "parsing_res_list": [
-            {"block_label": "text", "block_content": "Body", "block_bbox": [100, 100, 600, 140]}
+            {
+                "block_label": "text",
+                "block_content": "Body",
+                "block_bbox": [100, 100, 600, 140],
+                "group_id": 0,
+            }
         ]
     },
     "  \n",

@@ -20,6 +20,7 @@ from __future__ import annotations
 import itertools
 import math
 import re
+from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from typing import Any
 
@@ -54,6 +55,18 @@ _CUT_REACH = 16
 #: The request asks for no image, so the link that the server writes for an
 #: image, a chart or a seal block leads nowhere.
 _IMAGE_LINK = re.compile(r"!\[[^\]]*\]\(imgs/[^)]*\)\n*")
+
+
+@dataclass
+class _LayoutBlock:
+    """A block of a layout answer with the spotted lines that it takes."""
+
+    box: BBox
+    label: str
+    group: int
+    reading: list[str]  # the rows of a table, or the lines of the content
+    table: bool
+    spotted: list[Line] = field(default_factory=list)
 
 
 def build_page(
@@ -93,10 +106,14 @@ def _spotting_lines(result: dict[str, Any] | None) -> list[Line]:
     for text, poly in zip(spotting["rec_texts"], spotting["rec_polys"], strict=True):
         if not text.strip():
             continue
-        box = poly_to_bbox(poly)
-        words = words_from_text(text, box, VL_CONFIDENCE)
-        lines.append(Line(box=box, confidence=VL_CONFIDENCE, text=text, words=words))
+        lines.append(_line(text, poly_to_bbox(poly)))
     return lines
+
+
+def _line(text: str, box: BBox) -> Line:
+    """The line of a PaddleOCR-VL text, with its words spread across the box."""
+    words = words_from_text(text, box, VL_CONFIDENCE)
+    return Line(box=box, confidence=VL_CONFIDENCE, text=text, words=words)
 
 
 def _blocks_page(
@@ -117,51 +134,48 @@ def _blocks_page(
     plain text and the markdown keep the paragraph whole.
     """
     page = Page(width=width, height=height, lang=lang, ocr_system=_OCR_SYSTEM)
-    blocks = result["prunedResult"]["parsing_res_list"]
-    boxes: list[BBox] = [
-        (int(x0), int(y0), int(x1), int(y1))
-        for x0, y0, x1, y1 in (block["block_bbox"] for block in blocks)
-    ]
-    held: list[list[Line]] = [[] for _ in blocks]
+    blocks = [_layout_block(block) for block in result["prunedResult"]["parsing_res_list"]]
     stray: list[Line] = []
     for line in spotted:
         cx = (line.box[0] + line.box[2]) / 2
         cy = (line.box[1] + line.box[3]) / 2
-        for (x0, y0, x1, y1), lines in zip(boxes, held, strict=True):
+        for block in blocks:
+            x0, y0, x1, y1 = block.box
             if x0 <= cx <= x1 and y0 <= cy <= y1:
-                lines.append(line)
+                block.spotted.append(line)
                 break
         else:
             stray.append(line)
-    readings: list[list[str]] = []
-    tables: list[bool] = []
-    for block in blocks:
-        content = block["block_content"]
-        table_rows = _table_rows(content) if block["block_label"] == "table" else None
-        tables.append(table_rows is not None)
-        readings.append(table_rows if table_rows is not None else _text_lines(content))
-    texts = ["\n".join(reading) for reading in readings if reading]
-    parts = _block_parts(blocks, readings, boxes, held)
-    for box, lines, part, table in zip(boxes, held, parts, tables, strict=True):
-        if lines:
+    texts = ["\n".join(block.reading) for block in blocks if block.reading]
+    for block, part in zip(blocks, _block_parts(blocks), strict=True):
+        if block.spotted:
             # reading_blocks cuts a run of rows at a gutter between two sides of running
             # text, and so reads a table whose cells hold such text down its columns.
-            rows = group_into_lines(lines, bbox_of=lambda line: line.box)
-            page.blocks.append(Block(box=box, lines=[line for row in rows for line in row]))
+            rows = group_into_lines(block.spotted, bbox_of=lambda line: line.box)
+            page.blocks.append(Block(box=block.box, lines=[line for row in rows for line in row]))
         elif part:
-            page.blocks.append(Block(box=box, lines=_estimated_lines(box, part, table=table)))
+            lines = _estimated_lines(block.box, part, table=block.table)
+            page.blocks.append(Block(box=block.box, lines=lines))
     for group in reading_blocks(stray, bbox_of=lambda line: line.box):
         page.blocks.extend(Block(box=line.box, lines=[line]) for row in group for line in row)
     markdown = _IMAGE_LINK.sub("", result["markdown"]["text"]).strip()
     return BuiltPage(page=page, text="\n\n".join(texts), markdown=markdown or None)
 
 
-def _block_parts(
-    blocks: list[dict[str, Any]],
-    readings: list[list[str]],
-    boxes: list[BBox],
-    held: list[list[Line]],
-) -> list[list[str]]:
+def _layout_block(block: dict[str, Any]) -> _LayoutBlock:
+    x0, y0, x1, y1 = block["block_bbox"]
+    label, content = block["block_label"], block["block_content"]
+    rows = _table_rows(content) if label == "table" else None
+    return _LayoutBlock(
+        box=(int(x0), int(y0), int(x1), int(y1)),
+        label=label,
+        group=block["group_id"],
+        reading=_text_lines(content) if rows is None else rows,
+        table=rows is not None,
+    )
+
+
+def _block_parts(blocks: list[_LayoutBlock]) -> list[list[str]]:
     """The reading lines that the line estimate of each block takes.
 
     A block outside a merged group takes its own reading lines. A merged group is a block of the
@@ -169,7 +183,7 @@ def _block_parts(
     and carry its group_id, where none of these blocks holds a spotted line. Its text is spread
     over the boxes of the group.
     """
-    parts = list(readings)
+    parts = [block.reading for block in blocks]
     start = 0
     while start < len(blocks):
         end = start + 1
@@ -177,16 +191,17 @@ def _block_parts(
         # before it drops a figure inside a table and gives a block without a group its index
         # after the drop, so behind such a figure two neighbours of different groups can carry
         # one group_id.
-        if blocks[start]["block_label"] == "text" and readings[start]:
+        if blocks[start].label == "text" and blocks[start].reading:
             while (
                 end < len(blocks)
-                and not readings[end]
-                and blocks[end]["block_label"] == "text"
-                and blocks[end]["group_id"] == blocks[start]["group_id"]
+                and not blocks[end].reading
+                and blocks[end].label == "text"
+                and blocks[end].group == blocks[start].group
             ):
                 end += 1
-        if end - start > 1 and not any(held[start:end]):
-            parts[start:end] = _spread(readings[start], boxes[start:end])
+        group = blocks[start:end]
+        if len(group) > 1 and not any(block.spotted for block in group):
+            parts[start:end] = _spread(blocks[start].reading, [block.box for block in group])
         start = end
     return parts
 
@@ -292,15 +307,7 @@ def _estimated_lines(box: BBox, lines: list[str], *, table: bool) -> list[Line]:
         # one line in a tall box does. A square line can come out a rounding error higher than
         # wide in the points of the renderer, so a line stays a pixel lower than wide.
         line_box = (x0, ly0, lx1, min(ly1, ly0 + lx1 - x0 - 1))
-        text = " ".join(words)
-        estimated.append(
-            Line(
-                box=line_box,
-                confidence=VL_CONFIDENCE,
-                text=text,
-                words=words_from_text(text, line_box, VL_CONFIDENCE),
-            )
-        )
+        estimated.append(_line(" ".join(words), line_box))
     return estimated
 
 
