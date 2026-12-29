@@ -116,6 +116,17 @@ def test_merge_keeps_highest_confidence_box_per_location(generate):
     assert sorted(_hocr_words(out_hocr)) == ["Katze", "extra"]
 
 
+def test_merge_drops_a_word_from_half_of_the_joint_area_on(generate):
+    # The boxes of the upper pair share 30 of the 70 px that they cover together, and the boxes
+    # of the lower pair 35 of 65 px.
+    passes = [
+        pruned_page(("apart", (0, 0, 50, 20), 0.9), ("weaker", (0, 40, 50, 60), 0.8)),
+        pruned_page(("beside", (20, 0, 70, 20), 0.8), ("stronger", (15, 40, 65, 60), 0.9)),
+    ]
+    out_hocr, _, _ = generate("merge", passes)
+    assert sorted(_hocr_words(out_hocr)) == ["apart", "beside", "stronger"]
+
+
 def test_merge_leaves_out_a_word_that_is_empty_after_cleaning(generate):
     passes = [
         pruned_page(("Cat", (0, 0, 40, 20), 0.9), ("\x00", (50, 0, 90, 20), 0.9)),
