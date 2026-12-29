@@ -228,12 +228,13 @@ def _group_lines(group: list[_LayoutBlock]) -> list[list[Line]]:
 def _split(text: str, spotted: list[str]) -> list[str]:
     """The part of the text for each of the spotted texts, cut where the two match.
 
-    The match fixes the border between two parts where the last matched character of the text
-    before it and the first one behind it are neighbours or have white space alone between them.
-    Each other border lies halfway between those two characters and moves to the nearest break
-    within _CUT_REACH characters. A break is a run of white space or the place behind a hyphen
-    between two word characters, since the layout answer joins a word broken at the end of a line
-    with its hyphen.
+    The parts hold the whole text once, in its order. The match fixes the border between two
+    parts where the last matched character of the text before it and the first one behind it are
+    neighbours or have white space alone between them. Each other border lies halfway between
+    those two characters and moves to the nearest break within _CUT_REACH characters, but not
+    past a fixed border. A break is a run of white space or the place behind a hyphen between two
+    word characters, since the layout answer joins a word broken at the end of a line with its
+    hyphen.
     """
     joined = "".join(spotted)
     # From 200 characters on, the default of autojunk leaves out of the match each character that
@@ -245,14 +246,23 @@ def _split(text: str, spotted: list[str]) -> list[str]:
         for i in range(match.size)
     }
     breaks = [found.start() for found in re.finditer(r"\s+|(?<=\w-)(?=\w)", text)]
-    borders = [0]
+    shares: list[float] = []
+    fixed = [0, len(text)]
     for end in itertools.accumulate(map(len, spotted[:-1])):
         before = next((place[i] + 1 for i in range(end - 1, -1, -1) if i in place), 0)
         after = next((place[i] for i in range(end, len(joined)) if i in place), len(text))
-        # A break in reach would move a border that the match fixes off the end of its line, and
-        # a short line would lose its text.
-        fixed = not text[before:after].strip()
-        borders.append(before if fixed else _border((before + after) / 2, breaks))
+        if text[before:after].strip():
+            shares.append((before + after) / 2)
+        else:
+            # A break in reach would move this border off the end of its line, and a short line
+            # would lose its text.
+            shares.append(before)
+            fixed.append(before)
+    borders = [0]
+    for share in shares:
+        low = max(border for border in fixed if border <= share)
+        high = min(border for border in fixed if border >= share)
+        borders.append(_border(share, [offset for offset in breaks if low <= offset <= high]))
     borders.append(len(text))
     return [text[begin:end].strip() for begin, end in itertools.pairwise(borders)]
 
