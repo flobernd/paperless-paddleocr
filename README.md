@@ -12,8 +12,8 @@ Tesseract OCR pipeline. The plugin is a client of an official PaddleOCR server: 
 and writes the text layer of the archive PDF and the content of the document from the answer.
 
 paperless-ngx drives `ocrmypdf` as it does for its built-in parser, so the existing OCR configuration
-(`PAPERLESS_OCR_LANGUAGE`, `PAPERLESS_OCR_MODE`, `PAPERLESS_OCR_OUTPUT_TYPE`, `PAPERLESS_OCR_DESKEW`,
-`PAPERLESS_OCR_ROTATE_PAGES`, …) keeps working, and archive PDFs remain PDF/A.
+(`PAPERLESS_OCR_MODE`, `PAPERLESS_OCR_OUTPUT_TYPE`, `PAPERLESS_OCR_DESKEW`, `PAPERLESS_OCR_ROTATE_PAGES`, …) keeps
+working, and archive PDFs remain PDF/A.
 
 > [!NOTE]
 > Tested with paperless-ngx 3.0 and 3.6. Requires 3.0 or later with the parser plugin system (the
@@ -23,7 +23,8 @@ paperless-ngx drives `ocrmypdf` as it does for its built-in parser, so the exist
 ## Features
 
 - Drop-in replacement for the built-in Tesseract OCR pipeline
-- Honours every `PAPERLESS_OCR_*` setting (mode, output type, deskew, rotate, clean, pages, user args, …)
+- Honours the `PAPERLESS_OCR_*` settings (mode, output type, deskew, rotate, clean, pages, user args, …), of which the
+  language setting selects no model and no server
 - Two kinds of official PaddleOCR server: PaddleOCR-VL on an accelerator, or the general OCR pipeline on a CPU
 - Three modes for a PaddleOCR-VL page, with exact line boxes in the text layer by default
 - Document content stored as plain text or as the markdown of PaddleOCR-VL (`PAPERLESS_PADDLEOCR_CONTENT_FORMAT`)
@@ -297,9 +298,9 @@ stays on it takes the recipe or the bootstrap script of that tag and builds the 
 
 ## Environment
 
-The plugin reads its own configuration from `PAPERLESS_PADDLEOCR_*` environment variables. All standard
-`PAPERLESS_OCR_*` variables (see [Honoured paperless-ngx settings](#honoured-paperless-ngx-settings)) keep working
-unchanged.
+The plugin reads its own configuration from `PAPERLESS_PADDLEOCR_*` environment variables. The standard
+`PAPERLESS_OCR_*` variables (see [Honoured paperless-ngx settings](#honoured-paperless-ngx-settings)) keep working,
+except that `PAPERLESS_OCR_LANGUAGE` selects no model and no server.
 
 | Variable | ocrmypdf option | Values | Default |
 | --- | --- | --- | --- |
@@ -603,8 +604,8 @@ one under `workflow_only`.
 
 ## Honoured paperless-ngx settings
 
-All `PAPERLESS_OCR_*` settings are honoured transparently. They are read from the same `OcrConfig` dataclass that the
-Tesseract parser uses, then passed to `ocrmypdf.ocr()` the same way:
+The plugin reads these settings from the same `OcrConfig` dataclass as the Tesseract parser and passes them to
+`ocrmypdf.ocr()` in the same way, with one limit: `PAPERLESS_OCR_LANGUAGE` selects no model and no server.
 
 | Setting | Effect |
 | --- | --- |
