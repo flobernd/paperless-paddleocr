@@ -36,7 +36,9 @@ def build_page(pruned: dict[str, Any], width: int, height: int, lang: str) -> Bu
         confidence = int(score * 100)
         tokens = token_lines[idx] if idx < len(token_lines) else []
         boxes = token_boxes[idx] if idx < len(token_boxes) else []
-        if tokens and boxes:
+        # An Arabic recognition model gives the text of a line in reading order and its tokens
+        # with the letters of each word reversed, so no search finds the words of such tokens.
+        if boxes and "".join(tokens) == text:
             words = [
                 Word(word, word_box, confidence) for word, word_box in _token_words(tokens, boxes)
             ]

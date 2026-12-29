@@ -66,6 +66,21 @@ def test_line_without_token_fields_takes_the_words_of_its_text():
         assert 100 <= y0 < y1 <= 140
 
 
+def test_line_whose_tokens_do_not_spell_it_takes_the_words_of_its_text():
+    pruned = {
+        "rec_texts": ["الاستشارة"],
+        "rec_scores": [0.9],
+        "rec_polys": [[[100, 100], [300, 100], [300, 140], [100, 140]]],
+        "text_word": [["ةراشتسالا"]],
+        "text_word_boxes": [[[100, 100, 300, 140]]],
+    }
+
+    built = build_page(pruned, 1000, 1000, "ar")
+
+    [line] = [line for block in built.page.blocks for line in block.lines]
+    assert [word.text for word in line.words] == ["الاستشارة"]
+
+
 def test_line_baseline_follows_its_token_boxes():
     pruned = {
         "rec_texts": ["a b c"],
