@@ -33,6 +33,13 @@ def poly_to_bbox(poly: Any) -> BBox:
     return int(min(xs)), int(min(ys)), int(max(xs)), int(max(ys))
 
 
+def numbers_to_bbox(numbers: Any) -> BBox:
+    """Return the box that an answer gives as the four numbers ``x0, y0, x1, y1``."""
+    x0, y0, x1, y1 = numbers
+    # The hOCR parser of ocrmypdf matches whole numbers alone in a bbox.
+    return int(x0), int(y0), int(x1), int(y1)
+
+
 def union_boxes(boxes: Iterable[BBox]) -> BBox:
     """Smallest axis-aligned box containing every box of the non-empty ``boxes``."""
     xs0, ys0, xs1, ys1 = zip(*boxes, strict=True)

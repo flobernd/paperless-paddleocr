@@ -105,13 +105,21 @@ class RequestFields:
     known: frozenset[str]
 
 
-# The plugin writes a refused field itself or does not read what the field asks for,
-# and formatBlockContent puts markup into the text that the plugin stores.
-_REFUSED_BY_VL: Final[dict[str, None]] = {
+# The plugin writes a refused field itself or does not read what the field asks for.
+_REFUSED_BY_ALL: Final[dict[str, None]] = {
     "file": None,
     "fileType": None,
-    "formatBlockContent": None,
     "logId": None,
+    "useDocOrientationClassify": None,
+    "useDocUnwarping": None,
+    "visualize": None,
+}
+
+# formatBlockContent puts markup into the text that the plugin stores.
+_REFUSED_BY_VL: Final[dict[str, Option[int] | Option[str] | None]] = {
+    **_REFUSED_BY_ALL,
+    "formatBlockContent": None,
+    "markdownIgnoreLabels": MARKDOWN_IGNORE_LABELS,
     "mergeTables": None,
     "outputFormats": None,
     "prettifyMarkdown": None,
@@ -119,58 +127,42 @@ _REFUSED_BY_VL: Final[dict[str, None]] = {
     "relevelTitles": None,
     "restructurePages": None,
     "returnMarkdownImages": None,
-    "useDocOrientationClassify": None,
-    "useDocUnwarping": None,
     "useLayoutDetection": None,
-    "visualize": None,
 }
+
+_MODEL_FIELDS: Final[frozenset[str]] = frozenset(
+    {"repetitionPenalty", "temperature", "topP", "vlmExtraArgs"}
+)
 
 REQUEST_FIELDS: Final[tuple[RequestFields, ...]] = (
     RequestFields(
         LAYOUT_OPTIONS,
-        refused={
-            **_REFUSED_BY_VL,
-            "markdownIgnoreLabels": MARKDOWN_IGNORE_LABELS,
-            "maxNewTokens": LAYOUT_MAX_NEW_TOKENS,
+        refused={**_REFUSED_BY_VL, "maxNewTokens": LAYOUT_MAX_NEW_TOKENS},
+        known=_MODEL_FIELDS
+        | {
+            "layoutDeformConfThresh",
+            "layoutDeformMinKeystone",
+            "layoutDeformMinRoll",
+            "layoutDeformMinShear",
+            "layoutMergeBboxesMode",
+            "layoutNms",
+            "layoutShapeMode",
+            "layoutSplitFormula",
+            "layoutThreshold",
+            "layoutUnclipRatio",
+            "maxPixels",
+            "mergeLayoutBlocks",
+            "minPixels",
+            "showFormulaNumber",
+            "useChartRecognition",
+            "useLayoutDeform",
+            "useOcrForImageBlock",
+            "useSealRecognition",
         },
-        known=frozenset(
-            {
-                "layoutDeformConfThresh",
-                "layoutDeformMinKeystone",
-                "layoutDeformMinRoll",
-                "layoutDeformMinShear",
-                "layoutMergeBboxesMode",
-                "layoutNms",
-                "layoutShapeMode",
-                "layoutSplitFormula",
-                "layoutThreshold",
-                "layoutUnclipRatio",
-                "maxPixels",
-                "mergeLayoutBlocks",
-                "minPixels",
-                "repetitionPenalty",
-                "showFormulaNumber",
-                "temperature",
-                "topP",
-                "useChartRecognition",
-                "useLayoutDeform",
-                "useOcrForImageBlock",
-                "useSealRecognition",
-                "vlmExtraArgs",
-            }
-        ),
     ),
     RequestFields(
         OCR_OPTIONS,
-        refused={
-            "file": None,
-            "fileType": None,
-            "logId": None,
-            "returnWordBox": None,
-            "useDocOrientationClassify": None,
-            "useDocUnwarping": None,
-            "visualize": None,
-        },
+        refused={**_REFUSED_BY_ALL, "returnWordBox": None},
         known=frozenset(
             {
                 "textDetBoxThresh",
@@ -185,11 +177,7 @@ REQUEST_FIELDS: Final[tuple[RequestFields, ...]] = (
     ),
     RequestFields(
         SPOTTING_OPTIONS,
-        refused={
-            **_REFUSED_BY_VL,
-            "markdownIgnoreLabels": MARKDOWN_IGNORE_LABELS,
-            "maxNewTokens": SPOTTING_MAX_NEW_TOKENS,
-        },
-        known=frozenset({"repetitionPenalty", "temperature", "topP", "vlmExtraArgs"}),
+        refused={**_REFUSED_BY_VL, "maxNewTokens": SPOTTING_MAX_NEW_TOKENS},
+        known=_MODEL_FIELDS,
     ),
 )

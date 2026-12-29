@@ -54,6 +54,7 @@ from paperless_paddleocr import (
     SPOTTING_OPTIONS,
     TIMEOUT,
     VL_MODE,
+    Option,
     RequestFields,
 )
 from paperless_paddleocr.paddle_engine import PaddleOCREngine, servers
@@ -83,9 +84,20 @@ def add_options(parser: Any) -> None:
         "PaddleOCR",
         "Options for PaddleOCR engine",
     )
-    paddle.add_argument(
-        "--paddle-servers",
-        default=SERVERS.default,
+
+    def add(option: Option[int] | Option[str], **kwargs: Any) -> None:
+        # argparse stores the value under the name of the flag, and Option.of reads it by the
+        # name of the option.
+        paddle.add_argument(
+            f"--{option.name.replace('_', '-')}",
+            type=type(option.default),
+            choices=option.choices or None,
+            default=option.default,
+            **kwargs,
+        )
+
+    add(
+        SERVERS,
         metavar="LIST",
         help=(
             "Comma-separated list of PaddleOCR servers. Each entry is a URL or "
@@ -95,10 +107,8 @@ def add_options(parser: Any) -> None:
             "/layout-parsing is a vl entry. A vl entry is the only entry of its list."
         ),
     )
-    paddle.add_argument(
-        "--paddle-multi-lang-strategy",
-        choices=MULTI_LANG_STRATEGY.choices,
-        default=MULTI_LANG_STRATEGY.default,
+    add(
+        MULTI_LANG_STRATEGY,
         help=(
             "How to combine the passes of several ocr servers: 'winner' "
             "(default, keep the pass with the highest score, the sum of the "
@@ -106,10 +116,8 @@ def add_options(parser: Any) -> None:
             "or 'merge' (NMS-merge the word boxes of all passes)."
         ),
     )
-    paddle.add_argument(
-        "--paddle-vl-mode",
-        choices=VL_MODE.choices,
-        default=VL_MODE.default,
+    add(
+        VL_MODE,
         help=(
             "The requests of a page to a vl server: 'combined' (default, the "
             "layout request for the blocks and the spotting request for the "
@@ -117,65 +125,55 @@ def add_options(parser: Any) -> None:
             "spotting request alone, with no markdown)."
         ),
     )
-    paddle.add_argument(
-        "--paddle-layout-max-new-tokens",
-        type=int,
-        default=LAYOUT_MAX_NEW_TOKENS.default,
+    add(
+        LAYOUT_MAX_NEW_TOKENS,
         metavar="TOKENS",
         help=(
             "The most tokens that the model of a vl server writes for each block "
             f"of a layout request (default: {LAYOUT_MAX_NEW_TOKENS.default})."
         ),
     )
-    paddle.add_argument(
-        "--paddle-spotting-max-new-tokens",
-        type=int,
-        default=SPOTTING_MAX_NEW_TOKENS.default,
+    add(
+        SPOTTING_MAX_NEW_TOKENS,
         metavar="TOKENS",
         help=(
             "The most tokens that the model of a vl server writes for the page "
             f"of a spotting request (default: {SPOTTING_MAX_NEW_TOKENS.default})."
         ),
     )
-    paddle.add_argument(
-        "--paddle-layout-options",
-        default=LAYOUT_OPTIONS.default,
+    add(
+        LAYOUT_OPTIONS,
         metavar="JSON",
         help=(
             "JSON object of further fields for the layout request to a vl server, "
             "with the field names of the server as keys (default: empty)."
         ),
     )
-    paddle.add_argument(
-        "--paddle-spotting-options",
-        default=SPOTTING_OPTIONS.default,
+    add(
+        SPOTTING_OPTIONS,
         metavar="JSON",
         help=(
             "JSON object of further fields for the spotting request to a vl server, "
             "with the field names of the server as keys (default: empty)."
         ),
     )
-    paddle.add_argument(
-        "--paddle-ocr-options",
-        default=OCR_OPTIONS.default,
+    add(
+        OCR_OPTIONS,
         metavar="JSON",
         help=(
             "JSON object of further fields for the request to an ocr server, with "
             "the field names of the server as keys (default: empty)."
         ),
     )
-    paddle.add_argument(
-        "--paddle-content-format",
-        choices=CONTENT_FORMAT.choices,
-        default=CONTENT_FORMAT.default,
+    add(
+        CONTENT_FORMAT,
         help=(
             "Document content stored by paperless: plain text (default) or the "
             "markdown of each page where its vl server answers with one."
         ),
     )
-    paddle.add_argument(
-        "--paddle-markdown-ignore-labels",
-        default=MARKDOWN_IGNORE_LABELS.default,
+    add(
+        MARKDOWN_IGNORE_LABELS,
         metavar="LIST",
         help=(
             "Comma-separated list of the block labels that the markdown of a "
@@ -185,10 +183,8 @@ def add_options(parser: Any) -> None:
             "the file decides)."
         ),
     )
-    paddle.add_argument(
-        "--paddle-timeout",
-        type=int,
-        default=TIMEOUT.default,
+    add(
+        TIMEOUT,
         metavar="SECONDS",
         help=(
             "Seconds each wait for data from a server may last before the "

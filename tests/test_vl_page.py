@@ -555,6 +555,11 @@ def test_merged_text_far_from_a_break_is_cut_at_the_share():
             _block("text", "", [200, 0, 300, 120], 0),
             id="heading first",
         ),
+        pytest.param(
+            _block("paragraph_title", _SENTENCE, [0, 0, 100, 120], 0),
+            _block("image", "", [200, 0, 300, 120], 0),
+            id="image behind a heading",
+        ),
     ],
 )
 def test_blank_block_outside_the_group_takes_no_text(first, second):

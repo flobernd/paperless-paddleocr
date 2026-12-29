@@ -47,15 +47,10 @@ def layout_result(
     the server. The empty list stays out of the request, so that the file decides.
     ``fields`` holds the further fields of the request.
     """
-    own_fields: dict[str, Any] = {
-        "prettifyMarkdown": False,
-        "returnMarkdownImages": False,
-        "maxNewTokens": max_new_tokens,
-    }
+    own_fields: dict[str, Any] = {"maxNewTokens": max_new_tokens}
     if ignore_labels:
         own_fields["markdownIgnoreLabels"] = ignore_labels
-    body = _body(server, image, own_fields | fields)
-    return _post(server, body, timeout, ("result", "layoutParsingResults", 0))
+    return _layout_parsing(server, image, timeout, own_fields | fields)
 
 
 def spotting_result(
@@ -67,17 +62,20 @@ def spotting_result(
     fields: dict[str, Any],
 ) -> dict[str, Any]:
     """layoutParsingResults[0] of a spotting request, which carries ``fields`` as well."""
+    own_fields = {
+        "useLayoutDetection": False,
+        "promptLabel": "spotting",
+        "maxNewTokens": max_new_tokens,
+    }
+    return _layout_parsing(server, image, timeout, own_fields | fields)
+
+
+def _layout_parsing(
+    server: Server, image: bytes, timeout: float, fields: dict[str, Any]
+) -> dict[str, Any]:
+    """layoutParsingResults[0] of a request to a vl server, which carries ``fields`` as well."""
     body = _body(
-        server,
-        image,
-        {
-            "prettifyMarkdown": False,
-            "returnMarkdownImages": False,
-            "useLayoutDetection": False,
-            "promptLabel": "spotting",
-            "maxNewTokens": max_new_tokens,
-            **fields,
-        },
+        server, image, {"prettifyMarkdown": False, "returnMarkdownImages": False, **fields}
     )
     return _post(server, body, timeout, ("result", "layoutParsingResults", 0))
 

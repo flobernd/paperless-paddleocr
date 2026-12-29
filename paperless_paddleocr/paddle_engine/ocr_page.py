@@ -8,7 +8,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from paperless_paddleocr.paddle_engine.geometry import BBox, poly_to_bbox, union_boxes
+from paperless_paddleocr.paddle_engine.geometry import (
+    BBox,
+    numbers_to_bbox,
+    poly_to_bbox,
+    union_boxes,
+)
 from paperless_paddleocr.paddle_engine.hocr import (
     Block,
     BuiltPage,
@@ -64,14 +69,14 @@ def _token_words(tokens: list[str], boxes: list[Any]) -> list[tuple[str, BBox]]:
     completes, so a separator stays with the word before it.
     """
     words: list[tuple[list[str], list[BBox]]] = [([], [])]
-    for token, (x0, y0, x1, y1) in zip(tokens, boxes, strict=True):
+    for token, numbers in zip(tokens, boxes, strict=True):
+        box = numbers_to_bbox(numbers)
         if token[:1].isspace():
             words.append(([], []))
         piece = token.strip()
         if piece:
             words[-1][0].append(piece)
-            # The hOCR parser of ocrmypdf matches whole numbers alone in a bbox.
-            words[-1][1].append((int(x0), int(y0), int(x1), int(y1)))
+            words[-1][1].append(box)
         if token[-1:].isspace():
             words.append(([], []))
     return [("".join(pieces), union_boxes(piece_boxes)) for pieces, piece_boxes in words if pieces]

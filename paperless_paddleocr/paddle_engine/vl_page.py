@@ -23,12 +23,12 @@ import itertools
 import math
 import re
 import unicodedata
-from collections.abc import Iterator
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from typing import Any
 
-from paperless_paddleocr.paddle_engine.geometry import BBox, poly_to_bbox
+from paperless_paddleocr.paddle_engine.geometry import BBox, numbers_to_bbox, poly_to_bbox
 from paperless_paddleocr.paddle_engine.hocr import (
     Block,
     BuiltPage,
@@ -72,8 +72,7 @@ class _LayoutBlock:
     """A block of a layout answer with the spotted lines that it takes."""
 
     box: BBox
-    label: str
-    group: int
+    group: int | None  # the group_id of a block of the label text, None in another block
     reading: list[str]  # the rows of a table, or the lines of the content
     rows: list[list[str]]  # the cells of each row of a table, none in another block
     spotted: list[_Spotted] = field(default_factory=list)
@@ -158,42 +157,42 @@ def _blocks_page(
 
 
 def _layout_block(block: dict[str, Any]) -> _LayoutBlock:
-    x0, y0, x1, y1 = block["block_bbox"]
-    label, content = block["block_label"], block["block_content"]
+    label, content, group = block["block_label"], block["block_content"], block["group_id"]
     rows = _table_rows(content) if label == "table" else None
     return _LayoutBlock(
-        box=(int(x0), int(y0), int(x1), int(y1)),
-        label=label,
-        group=block["group_id"],
-        reading=_text_lines(content) if rows is None else [" ".join(row) for row in rows],
+        box=numbers_to_bbox(block["block_bbox"]),
+        # The server merges blocks of the label text alone.
+        group=group if label == "text" else None,
+        reading=_stripped(content.splitlines())
+        if rows is None
+        else [" ".join(row) for row in rows],
         rows=rows or [],
     )
 
 
-def _merged_groups(blocks: list[_LayoutBlock]) -> Iterator[list[_LayoutBlock]]:
+def _merged_groups(blocks: list[_LayoutBlock]) -> list[list[_LayoutBlock]]:
     """The blocks in list order, a merged group together and each other block alone.
 
     A merged group is a block of the label text with text and the blocks that directly follow it,
     are blank, have the label text and carry its group_id. The server writes the whole text of
     the group into its first block.
     """
-    start = 0
-    while start < len(blocks):
-        end = start + 1
-        # The server merges blocks of the label text alone. It counts the number of a group
-        # before it drops a figure inside a table and gives a block without a group its index
-        # after the drop, so behind such a figure two neighbours of different groups can carry
-        # one group_id.
-        if blocks[start].label == "text" and blocks[start].reading:
-            while (
-                end < len(blocks)
-                and not blocks[end].reading
-                and blocks[end].label == "text"
-                and blocks[end].group == blocks[start].group
-            ):
-                end += 1
-        yield blocks[start:end]
-        start = end
+    groups: list[list[_LayoutBlock]] = []
+    for block in blocks:
+        first = groups[-1][0] if groups else block
+        # The server counts the number of a group before it drops a figure inside a table and
+        # gives a block without a group its index after the drop, so behind such a figure two
+        # neighbours of different groups can carry one group_id.
+        if (
+            first.reading
+            and not block.reading
+            and first.group is not None
+            and first.group == block.group
+        ):
+            groups[-1].append(block)
+        else:
+            groups.append([block])
+    return groups
 
 
 def _group_lines(group: list[_LayoutBlock]) -> list[list[Line]]:
@@ -202,7 +201,7 @@ def _group_lines(group: list[_LayoutBlock]) -> list[list[Line]]:
     The text of the group is split over the spotted lines of all its blocks, in the order of the
     blocks, and a spotted line whose part is empty gives no line. A table block with a spotted
     line takes the lines of _table_lines. A group without a spotted line takes estimated lines,
-    those of a merged group from the part of the text that _spread gives each block.
+    those of each block from the part of the text that _spread gives it.
     """
     first = group[0]
     # reading_blocks cuts a run of rows at a gutter between two sides of running text, and so
@@ -210,10 +209,7 @@ def _group_lines(group: list[_LayoutBlock]) -> list[list[Line]]:
     printed = [group_into_lines(block.spotted, bbox_of=lambda line: line[1]) for block in group]
     spotted = [list(itertools.chain(*rows)) for rows in printed]
     if not any(spotted):
-        merged = len(group) > 1
-        parts = (
-            _spread(first.reading, [block.box for block in group]) if merged else [first.reading]
-        )
+        parts = _spread(first.reading, [block.box for block in group])
         return [
             _estimated_lines(block.box, part, table=bool(block.rows))
             for block, part in zip(group, parts, strict=True)
@@ -311,9 +307,18 @@ def _shared(line: str, cell: str) -> int:
     A run of one character counts only where one of the two has fewer than three, because longer
     texts share single letters by chance.
     """
-    matcher = difflib.SequenceMatcher(None, line, cell, autojunk=False)
     least = 1 if min(len(line), len(cell)) < 3 else 2
-    return sum(match.size for match in matcher.get_matching_blocks() if match.size >= least)
+    # The match takes longer than this search, and most pairs of a table share no such run.
+    if not any(line[i : i + least] in cell for i in range(len(line) - least + 1)):
+        return 0
+    return sum(match.size for match in _matches(line, cell) if match.size >= least)
+
+
+def _matches(a: str, b: str) -> list[difflib.Match]:
+    """The matching runs of both texts, in the order of the texts."""
+    # From 200 characters of b on, the default of autojunk leaves out of the match each character
+    # that stands for more than one percent of b, which is each common letter.
+    return difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks()
 
 
 def _letters(text: str) -> str:
@@ -333,12 +338,9 @@ def _split(text: str, spotted: list[str]) -> list[str]:
     hyphen.
     """
     joined = "".join(spotted)
-    # From 200 characters on, the default of autojunk leaves out of the match each character that
-    # stands for more than one percent of the text, which is each common letter.
-    matcher = difflib.SequenceMatcher(None, _folded(joined), _folded(text), autojunk=False)
     place = {
         match.a + i: match.b + i
-        for match in matcher.get_matching_blocks()
+        for match in _matches(_folded(joined), _folded(text))
         for i in range(match.size)
     }
     breaks = [found.start() for found in re.finditer(r"\s+|(?<=\w-)(?=\w)", text)]
@@ -393,7 +395,7 @@ def _low_box(box: BBox) -> BBox:
 
 
 def _spread(reading: list[str], boxes: list[BBox]) -> list[list[str]]:
-    """The reading lines of each box of a merged group, cut at the shares of the box areas.
+    """The reading lines of each box of a group, cut at the shares of the box areas.
 
     Each border between two boxes lies at the break between two words or two reading lines
     nearest to its share, or at the share itself where no such break lies within _CUT_REACH
@@ -401,8 +403,7 @@ def _spread(reading: list[str], boxes: list[BBox]) -> list[list[str]]:
     """
     # Offsets run over the reading lines with nothing between two lines, so the length of the
     # text is the one that _wrap counts.
-    starts = list(itertools.accumulate(map(len, reading[:-1]), initial=0))
-    length = sum(map(len, reading))
+    *starts, length = itertools.accumulate(map(len, reading), initial=0)
     breaks = sorted(
         starts[1:]
         + [
@@ -420,10 +421,10 @@ def _spread(reading: list[str], boxes: list[BBox]) -> list[list[str]]:
     parts: list[list[str]] = []
     for begin, end in itertools.pairwise(borders):
         pieces = (
-            line[max(begin - start, 0) : max(end - start, 0)].strip()
+            line[max(begin - start, 0) : max(end - start, 0)]
             for start, line in zip(starts, reading, strict=True)
         )
-        parts.append([piece for piece in pieces if piece])
+        parts.append(_stripped(pieces))
     return parts
 
 
@@ -438,12 +439,12 @@ def _table_rows(content: str) -> list[list[str]] | None:
     parser.close()
     if not any(parser.rows):
         return None
-    rows = ([cell for cell in map(str.strip, row) if cell] for row in parser.rows)
-    return [row for row in rows if row]
+    return [row for row in map(_stripped, parser.rows) if row]
 
 
-def _text_lines(content: str) -> list[str]:
-    return [line for line in map(str.strip, content.splitlines()) if line]
+def _stripped(texts: Iterable[str]) -> list[str]:
+    """The texts without the white space around them, those of white space alone left out."""
+    return [text for text in map(str.strip, texts) if text]
 
 
 class _TableRows(HTMLParser):
@@ -478,30 +479,27 @@ def _estimated_lines(box: BBox, lines: list[str], *, table: bool) -> list[Line]:
     """
     x0, y0, x1, y1 = box
     height = max(y1 - y0, 1)
-    if table:
-        rows = [(line.split(), 1.0) for line in lines]
-    else:
-        # The rule of _wrap divides by the width and takes a square root, so a box
-        # without width or with swapped sides would fail the document.
-        rows = _wrap(lines, max(x1 - x0, 1), height)
+    # The rule of _wrap divides by the width and takes a square root, so a box
+    # without width or with swapped sides would fail the document.
+    rows = [(line, 1.0) for line in lines] if table else _wrap(lines, max(x1 - x0, 1), height)
     estimated: list[Line] = []
-    for i, (words, share) in enumerate(rows):
+    for i, (text, share) in enumerate(rows):
         # Each boundary is computed on its own, so the rounding of one slice does
         # not carry into the next.
         ly0 = y0 + (i * height) // len(rows)
         ly1 = y0 + ((i + 1) * height) // len(rows)
         lx1 = x0 + round((x1 - x0) * share)
-        estimated.append(_line(" ".join(words), _low_box((x0, ly0, lx1, ly1))))
+        estimated.append(_line(text, _low_box((x0, ly0, lx1, ly1))))
     return estimated
 
 
-def _wrap(lines: list[str], width: int, height: int) -> list[tuple[list[str], float]]:
+def _wrap(lines: list[str], width: int, height: int) -> list[tuple[str, float]]:
     """Break each reading line into the lines it most likely fills in a box of this shape.
 
     PaddleOCR-VL returns a paragraph as one reading line with the box of the
     whole block. A text layer line of that shape holds glyphs that are far
     narrower than they are high, and a text extractor then finds no gap
-    between the words. Each entry is a line of the text layer: its words and
+    between the words. Each entry is a line of the text layer: its text and
     the share of the box width that it fills.
     """
     total = sum(len(line) for line in lines)
@@ -509,7 +507,7 @@ def _wrap(lines: list[str], width: int, height: int) -> list[tuple[list[str], fl
     # so the lines are n * _LINE_PITCH * (width * n / total) / _GLYPH_WIDTH high.
     fitted = math.sqrt(total * height * _GLYPH_WIDTH / (_LINE_PITCH * width))
     per_line = total / max(fitted, 1.0)
-    rows: list[tuple[list[str], float]] = []
+    rows: list[tuple[str, float]] = []
     for line in lines:
         words = line.split()
         count = min(len(words), max(1, round(len(line) / per_line)))
@@ -523,7 +521,7 @@ def _wrap(lines: list[str], width: int, height: int) -> list[tuple[list[str], fl
                 used = 0
             parts[-1].append(word)
             used += len(word) + 1
-        lengths = [sum(len(word) for word in part) + len(part) - 1 for part in parts]
-        longest = max(lengths)
-        rows.extend((part, length / longest) for part, length in zip(parts, lengths, strict=True))
+        texts = [" ".join(part) for part in parts]
+        longest = max(map(len, texts))
+        rows.extend((text, len(text) / longest) for text in texts)
     return rows
