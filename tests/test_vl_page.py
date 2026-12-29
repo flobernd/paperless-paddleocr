@@ -510,6 +510,25 @@ def test_combined_table_cell_takes_a_line_that_shares_no_character_with_it():
     assert _line_words(built) == [("1", (10, 10, 30, 40))]
 
 
+def test_combined_table_cells_of_one_digit_stand_on_the_lines_with_their_own_digits():
+    layout = _table(("1", "2", "3", "3,50"))
+    spotting = _spotting(
+        ("2", quad(110, 10, 130, 40)),
+        ("3", quad(210, 10, 230, 40)),
+        ("3,50", quad(410, 10, 500, 40)),
+    )
+
+    built = build_page(layout, spotting, 600, 200, "en")
+
+    # The first line holds more text than its spotted line, so its box is cut to a pixel less
+    # high than wide.
+    assert _line_words(built) == [
+        ("1 2", (110, 10, 130, 29)),
+        ("3", (210, 10, 230, 40)),
+        ("3,50", (410, 10, 500, 40)),
+    ]
+
+
 def test_combined_korean_table_cell_stands_on_the_line_with_its_own_syllables():
     layout = _table(("규격",))
     spotting = _spotting(("가격", quad(10, 10, 70, 40)), ("규격", quad(410, 10, 470, 40)))
