@@ -21,6 +21,11 @@ from paperless_paddleocr.paddle_engine.layout import fit_hocr_baseline, reading_
 
 _XML_INVALID_RE = re.compile(r"[^\x09\x0a\x0d\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
 
+#: The part of the height of a line box below the baseline: the descent of Noto Sans Regular over
+#: the sum of its ascent and its descent, 293 and 1069 of 1000 units. The renderer of ocrmypdf
+#: 17.12.1 raises the text of a line without a baseline by the same share.
+_DESCENT_SHARE = 293 / 1362
+
 
 @dataclass(frozen=True)
 class Word:
@@ -146,6 +151,9 @@ def _bbox(box: BBox, page: Page) -> str:
 
 def _baseline(line: Line, left: int, bottom: int) -> str:
     slope, constant = line.baseline
+    # The box of a line holds the descenders of its text, and each builder puts or fits the
+    # baseline on the bottom of the box.
+    constant -= _DESCENT_SHARE * (line.box[3] - line.box[1])
     # hOCR places the baseline relative to the bottom-left corner of the written
     # bbox, so the constant is shifted to the clamped box to keep the baseline in place.
     constant += (line.box[3] - bottom) + slope * (left - line.box[0])

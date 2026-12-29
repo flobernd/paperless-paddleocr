@@ -32,27 +32,6 @@ def _line(word: Word) -> Line:
     return Line(box=word.box, confidence=word.confidence, text=word.text, words=[word])
 
 
-def test_render_hocr_emits_default_flat_baseline():
-    line = Line(
-        box=(10, 10, 90, 40),
-        confidence=88,
-        text="hi",
-        words=[Word("hi", (10, 10, 90, 40), 88)],
-    )
-    assert "baseline 0.000000 0" in render_hocr(_page(line))
-
-
-def test_render_hocr_emits_fitted_baseline():
-    line = Line(
-        box=(10, 10, 90, 40),
-        confidence=88,
-        text="hi",
-        words=[Word("hi", (10, 10, 90, 40), 88)],
-        baseline=(0.05, -4.0),
-    )
-    assert "baseline 0.050000 -4" in render_hocr(_page(line))
-
-
 def test_render_drops_xml_invalid_characters_from_words():
     # ocrmypdf parses the hOCR with ElementTree, which rejects a NUL and
     # U+FFFE, the code point just past the XML 1.0 range that ends at U+FFFD.
@@ -109,14 +88,16 @@ def test_render_keeps_one_pixel_for_a_box_below_the_bottom_edge():
 
 
 def test_render_keeps_the_baseline_of_a_line_clamped_at_the_bottom_edge():
-    # The fitted baseline is at y = 120 - 25 = 95, 5 above the clamped bottom.
+    # The fitted baseline is at y = 120 - 25 = 95, and the descenders take 8.6 of the 40 px of
+    # the box. The baseline is at y = 86.4, 13.6 above the clamped bottom.
     line = Line(box=(10, 80, 100, 120), confidence=90, text="x", baseline=(0.0, -25.0))
     hocr = render_hocr(_page(line, height=100))
-    assert 'title="bbox 10 80 100 100; baseline 0.000000 -5;' in hocr
+    assert 'title="bbox 10 80 100 100; baseline 0.000000 -14;' in hocr
 
 
 def test_render_keeps_the_baseline_of_a_sloped_line_clamped_at_the_left_edge():
-    # At the clamped left edge x = 0 the baseline is at y = 40 - 5 + 0.1 * 20 = 37.
+    # At the clamped left edge x = 0 the fitted baseline is at y = 40 - 5 + 0.1 * 20 = 37, and
+    # the descenders take 6.5 of the 30 px of the box. The baseline is at y = 30.5.
     line = Line(box=(-20, 10, 80, 40), confidence=90, text="x", baseline=(0.1, -5.0))
     hocr = render_hocr(_page(line))
-    assert 'title="bbox 0 10 80 40; baseline 0.100000 -3;' in hocr
+    assert 'title="bbox 0 10 80 40; baseline 0.100000 -9;' in hocr

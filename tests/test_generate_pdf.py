@@ -7,7 +7,8 @@ into the PDF, fails here.
 from __future__ import annotations
 
 import pikepdf
-from pdfminer.high_level import extract_text
+from pdfminer.high_level import extract_pages, extract_text
+from pdfminer.layout import LTChar
 from stub_paddleocr import ocr_answer, quad, vl_answer
 
 _DESCRIPTION = "Wartung der Heizungsanlage einschließlich Prüfung der Umwälzpumpe"
@@ -118,3 +119,26 @@ def test_table_cell_stays_in_the_pdf_text_behind_its_own_narrow_digit(run_engine
     text = _text_on_a_narrow_digit(run_engine, stub, "table", content)
 
     assert text.endswith(_DESCRIPTION)
+
+
+def test_text_of_a_line_leaves_room_for_its_descenders_in_the_box(run_engine, stub):
+    stub.answers["spotting"] = vl_answer(
+        {"spotting_res": {"rec_texts": ["Lorem"], "rec_polys": [quad(100, 100, 500, 200)]}}
+    )
+
+    out_pdf, _ = run_engine(
+        stub.url("/layout-parsing"), (600, 300), "generate_pdf", paddle_vl_mode="spotting"
+    )
+
+    [page] = extract_pages(out_pdf)
+    sizes = {
+        round(char.size, 2)
+        for box in page
+        for line in box
+        for char in line
+        if isinstance(char, LTChar)
+    }
+    # The box is 100 px high, which is 24 pt at 300 dpi, and the descenders take 22 of the 100 px.
+    # The test compares a set, because the releases of ocrmypdf differ in whether a space follows
+    # the last word.
+    assert sizes == {18.72}
