@@ -39,6 +39,5 @@ FROM ghcr.io/paperless-ngx/paperless-ngx:${PAPERLESS_TAG}
 
 # The plugin goes into python3, the interpreter that runs paperless. The
 # image holds the dependencies of the plugin, so pip adds the plugin alone.
-COPY --from=plugin /dist/*.whl /tmp/plugin/
-RUN python3 -m pip install --no-cache-dir /tmp/plugin/*.whl \
- && rm -rf /tmp/plugin
+RUN --mount=type=bind,from=plugin,source=/dist,target=/tmp/plugin \
+    python3 -m pip install --no-cache-dir /tmp/plugin/*.whl
