@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from xml.etree import ElementTree
 
+import pytest
+
 from paperless_paddleocr.paddle_engine.hocr import (
     Block,
     Line,
@@ -95,9 +97,11 @@ def test_render_keeps_the_baseline_of_a_line_clamped_at_the_bottom_edge():
     assert 'title="bbox 10 80 100 100; baseline 0.000000 -14"' in hocr
 
 
-def test_render_keeps_the_baseline_of_a_sloped_line_clamped_at_the_left_edge():
-    # At the clamped left edge x = 0 the fitted baseline is at y = 40 - 5 + 0.1 * 20 = 37, and
-    # the descenders take 6.5 of the 30 px of the box. The baseline is at y = 30.5.
-    line = Line(box=(-20, 10, 80, 40), confidence=90, text="x", baseline=(0.1, -5.0))
+@pytest.mark.parametrize(("slope", "constant"), [(0.1, "-7"), (-0.1, "-11")])
+def test_render_keeps_the_baseline_of_a_sloped_line_clamped_at_the_left_edge(slope, constant):
+    # The slope rises 10 of the 30 px of the box, and the descenders take 4.3 of the other 20. At
+    # the clamped left edge x = 0 the fitted baseline is at y = 40 - 5 + 0.1 * 20 = 37 for the slope
+    # 0.1 and at y = 33 for the slope -0.1. The baseline is at y = 32.7 and at y = 28.7.
+    line = Line(box=(-20, 10, 80, 40), confidence=90, text="x", baseline=(slope, -5.0))
     hocr = render_hocr(_page(line))
-    assert 'title="bbox 0 10 80 40; baseline 0.100000 -9"' in hocr
+    assert f'title="bbox 0 10 80 40; baseline {slope:.6f} {constant}"' in hocr

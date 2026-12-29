@@ -49,7 +49,8 @@ class Line:
     left edge, measured up from the line box bottom. The default
     ``(0.0, 0.0)`` is a flat baseline on the box bottom. The box holds the
     descenders of the text, so :func:`render_hocr` writes the baseline
-    higher by their share of the box height.
+    higher by their share of the height that the box has without the rise
+    of the slope.
     """
 
     box: BBox
@@ -154,8 +155,10 @@ def _bbox(box: BBox, page: Page) -> str:
 def _baseline(line: Line, left: int, bottom: int) -> str:
     slope, constant = line.baseline
     # The box of a line holds the descenders of its text, and each builder puts or fits the
-    # baseline on the bottom of the box.
-    constant -= _DESCENT_SHARE * (line.box[3] - line.box[1])
+    # baseline on the bottom of the box. The box of a sloped line holds the rise of the slope too,
+    # which is no part of the height of the text.
+    rise = abs(slope) * (line.box[2] - line.box[0])
+    constant -= _DESCENT_SHARE * (line.box[3] - line.box[1] - rise)
     # hOCR places the baseline relative to the bottom-left corner of the written
     # bbox, so the constant is shifted to the clamped box to keep the baseline in place.
     constant += (line.box[3] - bottom) + slope * (left - line.box[0])
