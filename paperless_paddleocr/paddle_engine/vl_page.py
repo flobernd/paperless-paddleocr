@@ -265,7 +265,9 @@ def _place_rows(printed: list[list[str]], table: list[list[str]]) -> list[tuple[
     The printed rows keep their order, and several of them stand on one table row where a cell
     wraps. The choice with the most shared characters wins, and of those with the same count the
     one with the most table rows, since two equal rows would otherwise share the first. Where that
-    count is equal too, a printed row stays on the table row of the one above it.
+    count is equal too, the one that puts lines on the most cells wins, since the first line of a
+    wrapped row would otherwise stay on a row above that holds its text. Where the three counts are
+    equal, a printed row stays on the table row of the one above it.
     """
     # best[t] holds the printed rows behind the current one on the table rows from t on: their
     # shared characters, the count of their table rows and their places.
@@ -279,8 +281,15 @@ def _place_rows(printed: list[list[str]], table: list[list[str]]) -> list[tuple[
                 (shared + more, rows + later, [(t, cells), *places])
                 for later, (more, rows, places) in enumerate(behind[t : t + 2])
             ]
-            best.insert(0, max([*here, *best[:1]], key=lambda choice: choice[:2]))
+            best.insert(
+                0, max([*here, *best[:1]], key=lambda choice: (*choice[:2], _taken(choice[2])))
+            )
     return best[0][2]
+
+
+def _taken(places: list[tuple[int, _Cells]]) -> int:
+    """The count of the cells that take a line."""
+    return len({(row, cell) for row, cells in places for cell in cells if cell is not None})
 
 
 def _place_lines(lines: list[str], cells: list[str]) -> tuple[int, _Cells]:
