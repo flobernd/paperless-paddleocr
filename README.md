@@ -53,6 +53,12 @@ upstream's compose file for NVIDIA GPUs at the tag `v3.8.0`. It keeps the models
 head names its changes to upstream's file. A card of the SM120 architecture (RTX 50 series, RTX PRO Blackwell) needs
 `API_IMAGE_TAG_SUFFIX=paddleocr3.8-nvidia-gpu-sm120` in the `.env` file beside it.
 
+The recommended setting for the markdown is `markdown_ignore_labels: []` at the top level of the pipeline file of the
+API container. The file that the image ships leaves headers and footers out of the markdown, and with this setting they
+stay in the markdown that [`PAPERLESS_PADDLEOCR_CONTENT_FORMAT`](#paperless_paddleocr_content_format) stores. The
+[PaddleOCR-VL usage tutorial](https://github.com/PaddlePaddle/PaddleOCR/blob/v3.8.0/docs/version3.x/pipeline_usage/PaddleOCR-VL.en.md)
+shows in its section "4.4 Pipeline Configuration Adjustment Instructions" how to mount a changed file.
+
 ### The OCR pipeline
 
 The high-stability serving container of PaddleX (`paddlex/hps:paddlex3.8-cpu`, built on NVIDIA Triton Inference
@@ -293,7 +299,7 @@ unchanged.
 | `PAPERLESS_PADDLEOCR_AUTH_HEADER` | none | `Name: value` | unset |
 | `PAPERLESS_PADDLEOCR_CONTENT_FORMAT` | `paddle_content_format` | `markdown`, `text` | `text` |
 | `PAPERLESS_PADDLEOCR_LAYOUT_MAX_NEW_TOKENS` | `paddle_layout_max_new_tokens` | a number of tokens | `4096` |
-| `PAPERLESS_PADDLEOCR_MARKDOWN_IGNORE_LABELS` | `paddle_markdown_ignore_labels` | block labels, comma-separated | empty |
+| `PAPERLESS_PADDLEOCR_MARKDOWN_IGNORE_LABELS` | `paddle_markdown_ignore_labels` | block labels, comma-separated | empty, so the pipeline file of the server decides |
 | `PAPERLESS_PADDLEOCR_MULTI_LANG_STRATEGY` | `paddle_multi_lang_strategy` | `merge`, `winner` | `winner` |
 | `PAPERLESS_PADDLEOCR_SCORE` | none | an integer | `15` |
 | `PAPERLESS_PADDLEOCR_SERVERS` | `paddle_servers` | the server list | required |
@@ -397,11 +403,12 @@ With `markdown`, a page that a PaddleOCR-VL server read in the mode `combined` o
 layout answer. A page of the OCR pipeline, a page in the mode `spotting`, and a page whose layout answer holds no
 markdown store their plain text.
 
-With `markdown`, a table stays the HTML that the server wrote, such as `<table><tr><td>…`. By default the markdown keeps
-the header, the footer, the page number, the footnotes and the aside text of a page, as the plain text does, and
-[`PAPERLESS_PADDLEOCR_MARKDOWN_IGNORE_LABELS`](#paperless_paddleocr_markdown_ignore_labels) names the blocks that it
-leaves out. The plugin removes the link `![](imgs/…)` that the server writes for an image block, because it requests no
-image. The content of each page ends with a blank line, so the next page starts a paragraph of its own.
+With `markdown`, a table stays the HTML that the server wrote, such as `<table><tr><td>…`. The pipeline file of the
+server decides which blocks the markdown leaves out. By default these are the header, the footer, the page number, the
+footnotes and the aside text of a page, which the plain text keeps.
+[`PAPERLESS_PADDLEOCR_MARKDOWN_IGNORE_LABELS`](#paperless_paddleocr_markdown_ignore_labels) replaces the list of that
+file. The plugin removes the link `![](imgs/…)` that the server writes for an image block, because it requests no image.
+The content of each page ends with a blank line, so the next page starts a paragraph of its own.
 
 > [!NOTE]
 > The OCR mode of paperless-ngx decides whether paperless-ngx stores the content of the plugin, with the markdown of
@@ -437,16 +444,23 @@ The labels of the blocks that the markdown of a page leaves out, as a comma-sepa
 The setting acts on the layout request of the modes `combined` and `layout` of `PAPERLESS_PADDLEOCR_VL_MODE`, and so on
 the stored content of the format `markdown` alone. The plain text and the text layer of the archive PDF keep each block.
 
-The pipeline file of the PaddleOCR-VL server leaves out the blocks of seven labels by default: `aside_text`, `footer`,
-`footer_image`, `footnote`, `header`, `header_image` and `number`. The plugin sends the setting in each layout request,
-and a value, the empty one included, overrides that list. The markdown of the page then leaves out each block of a
-listed label, as the upstream guide of [PaddleOCR-VL](#paddleocr-vl) documents `markdown_ignore_labels`. The plugin
-checks no label, and a label that no block carries leaves nothing out.
+The plugin sends the list only where it holds a label, and the list then replaces `markdown_ignore_labels` of the
+pipeline file of the PaddleOCR-VL server. In each other case that file decides. By default it leaves out the blocks of
+seven labels: `aside_text`, `footer`, `footer_image`, `footnote`, `header`, `header_image` and `number`. With
+`markdown_ignore_labels: []` in the file, as [PaddleOCR-VL](#paddleocr-vl) recommends, the markdown keeps each block.
+
+The plugin checks no label, and a label that no block carries leaves nothing out. An operator who cannot change the
+pipeline file therefore sets such a label, for example `none`, and the markdown keeps each block.
+
+Releases 0.3.0 and 0.3.1 sent the empty list where the setting held no label, which kept each block. An installation
+that updates from one of them, stores markdown and sets no label list loses the header, the footer, the page number,
+the footnotes and the aside text from the stored markdown of its next documents, until the pipeline file or this
+variable keeps them.
 
 A page whose markdown comes back empty, such as a page whose blocks all carry listed labels, stores the plain text of
 its blocks, the listed ones included.
 
-Default: empty, so the markdown keeps each block.
+Default: empty, so the pipeline file of the server decides.
 
 ### `PAPERLESS_PADDLEOCR_MULTI_LANG_STRATEGY`
 

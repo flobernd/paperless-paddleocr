@@ -146,8 +146,9 @@ def add_options(parser: Any) -> None:
         help=(
             "Comma-separated list of the block labels that the markdown of a "
             "layout answer leaves out, such as 'header,footer'. The list "
-            "overrides markdown_ignore_labels of the pipeline file of the vl "
-            "server (default: empty, which keeps each block)."
+            "replaces markdown_ignore_labels of the pipeline file of the vl "
+            "server (default: empty, which stays out of the request, so that "
+            "the file decides)."
         ),
     )
     paddle.add_argument(

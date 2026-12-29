@@ -25,7 +25,6 @@ _PAGE_FIELDS = {
 _REQUEST_FIELDS = {
     "layout": {
         **_PAGE_FIELDS,
-        "markdownIgnoreLabels": [],
         "maxNewTokens": 4096,
         "prettifyMarkdown": False,
         "returnMarkdownImages": False,
@@ -78,6 +77,7 @@ def test_each_mode_sends_the_requests_of_that_mode_alone(run_engine, stub, mode,
     for received, request in zip(stub.received, requests, strict=True):
         fields = _REQUEST_FIELDS[request]
         assert {key: received.body.get(key) for key in fields} == fields
+        assert "markdownIgnoreLabels" not in received.body
         assert received.headers.get("content-type") == "application/json"
 
 

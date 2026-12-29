@@ -37,18 +37,16 @@ def layout_result(
     """layoutParsingResults[0] of a layout request: its prunedResult and its markdown.
 
     ``ignore_labels`` replaces ``markdown_ignore_labels`` of the pipeline file of
-    the server, so the empty list keeps each block in the markdown.
+    the server. The empty list stays out of the request, so that the file decides.
     """
-    body = _body(
-        server,
-        image,
-        {
-            "prettifyMarkdown": False,
-            "returnMarkdownImages": False,
-            "markdownIgnoreLabels": ignore_labels,
-            "maxNewTokens": max_new_tokens,
-        },
-    )
+    fields: dict[str, Any] = {
+        "prettifyMarkdown": False,
+        "returnMarkdownImages": False,
+        "maxNewTokens": max_new_tokens,
+    }
+    if ignore_labels:
+        fields["markdownIgnoreLabels"] = ignore_labels
+    body = _body(server, image, fields)
     return _post(server, body, timeout, ("result", "layoutParsingResults", 0))
 
 
