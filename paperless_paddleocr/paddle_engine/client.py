@@ -23,7 +23,7 @@ class ServerError(RuntimeError):
 
 def ocr_result(server: Server, image: bytes, timeout: float) -> dict[str, Any]:
     """The prunedResult of the OCR pipeline for one page image."""
-    body = _body(image, {"returnWordBox": True, "useTextlineOrientation": False})
+    body = _body(server, image, {"returnWordBox": True, "useTextlineOrientation": False})
     return _post(server, body, timeout, ("result", "ocrResults", 0, "prunedResult"))
 
 
@@ -41,6 +41,7 @@ def layout_result(
     the server, so the empty list keeps each block in the markdown.
     """
     body = _body(
+        server,
         image,
         {
             "prettifyMarkdown": False,
@@ -57,6 +58,7 @@ def spotting_result(
 ) -> dict[str, Any]:
     """layoutParsingResults[0] of a spotting request."""
     body = _body(
+        server,
         image,
         {
             "prettifyMarkdown": False,
@@ -69,8 +71,13 @@ def spotting_result(
     return _post(server, body, timeout, ("result", "layoutParsingResults", 0))
 
 
-def _body(image: bytes, fields: dict[str, Any]) -> dict[str, Any]:
-    return {
+def _body(server: Server, image: bytes, fields: dict[str, Any]) -> bytes:
+    """The encoded body of a request, in the Triton envelope for the kind ``ocr``.
+
+    These bytes are the one base64 copy of the page that a request holds while it
+    waits for the answer.
+    """
+    body = {
         "file": base64.b64encode(image).decode("ascii"),
         "fileType": 1,
         "useDocOrientationClassify": False,
@@ -78,14 +85,6 @@ def _body(image: bytes, fields: dict[str, Any]) -> dict[str, Any]:
         "visualize": False,
         **fields,
     }
-
-
-def _post(
-    server: Server, body: dict[str, Any], timeout: float, page: tuple[str | int, ...]
-) -> dict[str, Any]:
-    # Read before the try below, which would take the ValueError of a malformed
-    # value for a failed request.
-    header = _auth_header()
     if server.kind == "ocr":
         body = {
             "inputs": [
@@ -93,10 +92,19 @@ def _post(
             ],
             "outputs": [{"name": "output"}],
         }
+    return json.dumps(body).encode()
+
+
+def _post(
+    server: Server, body: bytes, timeout: float, page: tuple[str | int, ...]
+) -> dict[str, Any]:
+    # Read before the try below, which would take the ValueError of a malformed
+    # value for a failed request.
+    header = _auth_header()
     try:
         request = Request(
             server.url,
-            data=json.dumps(body).encode(),
+            data=body,
             headers={"Content-Type": "application/json"},
             method="POST",
         )
@@ -162,24 +170,17 @@ def _read_answer(server: Server, raw: bytes, page: tuple[str | int, ...]) -> dic
         if server.kind == "ocr":
             answer = json.loads(answer["outputs"][0]["data"][0])
         code = answer["errorCode"]
+        if code == 0:
+            result = answer
+            for key in page:
+                result = result[key]
+            return result
     except (KeyError, IndexError, TypeError, ValueError) as error:
-        raise ServerError(_unexpected_answer(server)) from error
-    if code != 0:
         raise ServerError(
-            f"The PaddleOCR server at {server.url} answered with errorCode {code}: "
-            f"{answer.get('errorMsg', '')}"
-        )
-    result = answer
-    try:
-        for key in page:
-            result = result[key]
-    except (KeyError, IndexError, TypeError) as error:
-        raise ServerError(_unexpected_answer(server)) from error
-    return result
-
-
-def _unexpected_answer(server: Server) -> str:
-    return (
-        f"The server at {server.url} gave no answer of a PaddleOCR server of the kind "
-        f"{server.kind}. Check the entry of {_SERVERS} for this server: its kind and its URL."
+            f"The server at {server.url} gave no answer of a PaddleOCR server of the kind "
+            f"{server.kind}. Check the entry of {_SERVERS} for this server: its kind and its URL."
+        ) from error
+    raise ServerError(
+        f"The PaddleOCR server at {server.url} answered with errorCode {code}: "
+        f"{answer.get('errorMsg', '')}"
     )
