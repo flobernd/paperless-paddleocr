@@ -225,6 +225,7 @@ def test_winner_orders_the_winning_page_as_a_single_pass_does(generate):
 def test_merged_line_carries_the_slope_of_its_word_bottoms(generate):
     from lxml import html
 
+    # The second pass gives c, so a merge that builds the lines of each pass apart fails here.
     passes = [
         pruned_page(("a", (0, 10, 40, 30), 0.9), ("b", (50, 6, 90, 26), 0.9)),
         pruned_page(("c", (100, 2, 140, 22), 0.9)),

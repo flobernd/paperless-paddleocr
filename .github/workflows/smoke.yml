@@ -37,8 +37,8 @@ jobs:
     # Settings so the migration and the smoke test run without live
     # services. The parser reads the SQLite database that the migration step
     # creates, and the in-process cache keeps Redis out. PYTHONPATH is set
-    # only on the two steps that import paperless, so the install steps do
-    # not run with the paperless source tree on their path.
+    # only on the two steps that import paperless, so the install step does
+    # not run with the paperless source tree on its path.
     env:
       DJANGO_SETTINGS_MODULE: paperless.settings
       # django-treenode's post_migrate handler reads the Django cache,

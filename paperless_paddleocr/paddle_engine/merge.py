@@ -45,7 +45,8 @@ def combine(passes: dict[str, BuiltPage], strategy: str) -> BuiltPage:
     per_pass_words = {url: _page_words(built.page) for url, built in passes.items()}
     if strategy == "winner":
         return passes[_winner(per_pass_words)]
-    # The passes read one image under one language setting, so any page gives both.
+    # The passes read one image under one language setting, so any page gives the size and the
+    # language.
     page = next(iter(passes.values())).page
     return _merge_page(per_pass_words, page)
 
@@ -152,8 +153,8 @@ def _nms_merge(words: list[Word]) -> list[Word]:
     alone, whatever their confidences, and the descending confidence orders
     the words of each kind. The surviving words come back in the order of
     :func:`layout.reading_blocks`. :func:`_merge_page` runs it once more to
-    build the page, and the order of this run settles the ties between words
-    with one bottom edge.
+    build the page, and the order in which the words come back from here
+    settles the ties of that run between words with one bottom edge.
     """
     # Kept words are indexed by the horizontal bands they touch. IoU is zero
     # for vertically disjoint boxes, so a candidate only needs the kept words
