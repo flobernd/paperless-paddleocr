@@ -366,11 +366,11 @@ markdown of the page. The spotting request answers with each text line and its b
 | `layout` | One | Estimated | Of the model | Yes |
 | `spotting` | One | Exact | Of the reading-order code of the plugin | No |
 
-**`combined`** takes the place of each line from the spotting answer and each word from the layout answer. It costs two
-passes of the model for a page, and a failure of either request fails the document. The stored text comes from the
-layout answer. A block whose text the spotting request did not find takes estimated lines. A spotted line without layout
-text, such as a line inside a picture, is in neither the text layer of the archive PDF nor the stored text. The server
-reads the text inside a picture where its pipeline file holds `use_ocr_for_image_block: True` or where
+In **`combined`**, the spotting answer gives the place of each line and the layout answer each word. It costs two passes
+of the model for a page, and a failure of either request fails the document. The stored text comes from the layout
+answer. A block whose text the spotting request did not find takes estimated lines. A spotted line without layout text,
+such as a line inside a picture, is in neither the text layer of the archive PDF nor the stored text. The server reads
+the text inside a picture where its pipeline file holds `use_ocr_for_image_block: True` or where
 [`PAPERLESS_PADDLEOCR_LAYOUT_OPTIONS`](#paperless_paddleocr_layout_options-paperless_paddleocr_ocr_options-and-paperless_paddleocr_spotting_options)
 holds `{"useOcrForImageBlock": true}`.
 
