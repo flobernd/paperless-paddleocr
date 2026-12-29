@@ -6,6 +6,7 @@ into the PDF, fails here.
 
 from __future__ import annotations
 
+import pikepdf
 from pdfminer.high_level import extract_text
 from stub_paddleocr import ocr_answer, vl_answer
 
@@ -25,9 +26,15 @@ def test_generate_pdf_renders_a_textonly_pdf(run_engine, stub):
         stub.url("/v2/models/ocr/infer"), (120, 40), "generate_pdf", languages=["deu"]
     )
 
-    data = out_pdf.read_bytes()
-    assert data.startswith(b"%PDF"), "generate_pdf must emit a real PDF"
-    assert data.rstrip().endswith(b"%%EOF"), "PDF must be well-formed"
+    assert extract_text(out_pdf).split() == ["hallo", "welt"]
+    with pikepdf.open(out_pdf) as pdf:
+        [page] = pdf.pages
+        drawn = [
+            (str(operator), [int(operand) for operand in operands])
+            for operands, operator in pikepdf.parse_content_stream(page, "Do Tr")
+        ]
+    # Do draws an image, and text in the rendering mode 3 is invisible.
+    assert drawn == [("Tr", [3])]
     assert sidecar == "hallo welt\n"
 
 
