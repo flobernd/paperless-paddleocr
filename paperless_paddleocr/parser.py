@@ -178,18 +178,13 @@ class PaperlessPaddleParser(RasterisedDocumentParser):
             return None
         if report != {"masked": []} or not sidecar_file.is_file():
             return None
-        try:
-            # paperless-ngx moved post_process_text to another module in 3.0.5
-            # and kept the name importable from the tesseract module. A release
-            # that drops the name fails this import, which costs the markdown
-            # content of redo mode. At the head of this module the same failure
-            # would cost the parser, because the registry passes it over.
-            from paperless.parsers.tesseract import (
-                post_process_text,
-                read_file_handle_unicode_errors,
-            )
-        except ImportError:
-            return None
+        # At the head of this module a failure of this import would cost the
+        # parser, because the registry passes over a module that fails to import.
+        from paperless.parsers.tesseract import (
+            post_process_text,
+            read_file_handle_unicode_errors,
+        )
+
         text = read_file_handle_unicode_errors(sidecar_file)
         # ocrmypdf writes the marker for a page that got no OCR. Such a page keeps
         # its old text layer, which the report takes for stripped.
