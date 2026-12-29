@@ -47,7 +47,9 @@ class Line:
     ``baseline`` is ``(slope, constant)`` in hOCR-relative form: ``slope``
     is the baseline gradient and ``constant`` is its y at the line box's
     left edge, measured up from the line box bottom. The default
-    ``(0.0, 0.0)`` is a flat baseline on the box bottom.
+    ``(0.0, 0.0)`` is a flat baseline on the box bottom. The box holds the
+    descenders of the text, so :func:`render_hocr` writes the baseline
+    higher by their share of the box height.
     """
 
     box: BBox
@@ -108,7 +110,7 @@ def _runs_from_the_right(text: str) -> bool:
 
 
 def words_baseline(words: Sequence[Word], box: BBox) -> tuple[float, float]:
-    """The hOCR baseline of the line ``box``, fitted through the bottom centre of each word box."""
+    """The line fitted to the bottom centres of the word boxes, in the form of ``Line.baseline``."""
     return fit_hocr_baseline([((w.box[0] + w.box[2]) / 2.0, float(w.box[3])) for w in words], box)
 
 
