@@ -1,25 +1,28 @@
 """The page of the text layer from an answer of PaddleOCR-VL.
 
 A layout answer gives the text and the box of each block of the page, and no line or word
-geometry. A spotting answer gives the text and the box of each line, and the words of each line
-are spread across its box. In the mode ``combined`` a block takes the spotted lines that lie in
-it. A block with text and no spotted line takes the lines that its text is estimated to fill,
-from the length of the text and the shape of the box, and the words of each line are spread
-across the line.
+geometry. A spotting answer gives the text and the box of each line. In the mode ``combined`` the
+spotting answer gives the places of the lines and the layout answer their words: the text of a
+block is split over the spotted lines that lie in the block, each line with the part that its
+spotted text matches. A spotted line without layout text is left out. A block with text and no
+spotted line takes the lines that its text is estimated to fill, from the length of the text and
+the shape of the box. The words of each line are spread across the box of the line.
 
 The server joins a paragraph that goes on in another column into a merged group: the first block
-of the group holds the whole text, and each other block of the group is blank. Where none of the
-blocks of such a group holds a spotted line, its text is spread over the boxes of its blocks by
-their areas. Each border between two boxes lies at the break between two words or two reading
-lines nearest to its share, or at the share itself where no such break lies within _CUT_REACH
-characters. The plain text and the markdown keep the paragraph whole.
+of the group holds the whole text, and each other block of the group is blank. In ``combined``
+the text of such a group is split over the spotted lines of all its blocks. Where none of the
+blocks holds a spotted line, the text is spread over the boxes of the blocks by their areas. The
+plain text and the markdown keep the paragraph whole.
 """
 
 from __future__ import annotations
 
+import difflib
 import itertools
 import math
 import re
+import unicodedata
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from typing import Any
@@ -33,7 +36,7 @@ from paperless_paddleocr.paddle_engine.hocr import (
     order_page,
     words_from_text,
 )
-from paperless_paddleocr.paddle_engine.layout import group_into_lines, reading_blocks
+from paperless_paddleocr.paddle_engine.layout import group_into_lines
 
 #: PaddleOCR-VL returns no confidence for a word, and the text layer needs an ``x_wconf``.
 VL_CONFIDENCE = 95
@@ -46,15 +49,18 @@ _OCR_SYSTEM = "PaddleOCR-VL via paperless-paddleocr"
 _GLYPH_WIDTH = 0.5
 _LINE_PITCH = 1.2
 
-#: A border between two boxes of a merged group moves to a break between two words or two
-#: reading lines within this many characters of its share. A cut inside a word costs a search
-#: hit in a PDF viewer, and a text without spaces, such as Chinese, has no break near most
-#: shares, so its border falls at the share itself.
+#: A border between two parts of a text, for two boxes of a merged group or for two spotted
+#: lines, moves to a break within this many characters. A cut inside a word costs a search hit in
+#: a PDF viewer, and a text without spaces, such as Chinese, has no break near most borders, so a
+#: border there stays where it is.
 _CUT_REACH = 16
 
 #: The request asks for no image, so the link that the server writes for an
 #: image, a chart or a seal block leads nowhere.
 _IMAGE_LINK = re.compile(r"!\[[^\]]*\]\(imgs/[^)]*\)\n*")
+
+#: The text and the box of a line of a spotting answer.
+_Spotted = tuple[str, BBox]
 
 
 @dataclass
@@ -66,7 +72,7 @@ class _LayoutBlock:
     group: int
     reading: list[str]  # the rows of a table, or the lines of the content
     table: bool
-    spotted: list[Line] = field(default_factory=list)
+    spotted: list[_Spotted] = field(default_factory=list)
 
 
 def build_page(
@@ -78,19 +84,22 @@ def build_page(
 ) -> BuiltPage:
     """The page of one pass, where None stands for the answer of a request that the mode leaves out.
 
-    With a layout answer, the page holds its blocks in list order, each with the spotted lines
-    that lie in it, and the plain text and the markdown are those of the layout answer. A
-    spotting answer alone gives one line for each item, ordered by order_page, and no markdown.
+    With a layout answer, the page holds its blocks in list order, the words of each on the
+    places of the spotted lines that lie in it, and the plain text and the markdown are those of
+    the layout answer. A spotting answer alone gives one line for each item, ordered by
+    order_page, and no markdown.
     """
     if layout is not None:
-        return _blocks_page(layout, _spotting_lines(spotting), width, height, lang)
+        return _blocks_page(layout, _spotted_lines(spotting), width, height, lang)
     page = Page(width=width, height=height, lang=lang, ocr_system=_OCR_SYSTEM)
-    page.blocks = [Block(box=line.box, lines=[line]) for line in _spotting_lines(spotting)]
+    page.blocks = [
+        Block(box=box, lines=[_line(text, box)]) for text, box in _spotted_lines(spotting)
+    ]
     return BuiltPage(page=page, text=order_page(page))
 
 
-def _spotting_lines(result: dict[str, Any] | None) -> list[Line]:
-    """A line for each item of a spotting answer with more than white space, at its polygon.
+def _spotted_lines(result: dict[str, Any] | None) -> list[_Spotted]:
+    """The text and the box of each item of a spotting answer with more than white space.
 
     None stands for a mode without a spotting request and gives no line.
     """
@@ -102,12 +111,11 @@ def _spotting_lines(result: dict[str, Any] | None) -> list[Line]:
     if "spotting_res" not in pruned:
         return []
     spotting = pruned["spotting_res"]
-    lines: list[Line] = []
-    for text, poly in zip(spotting["rec_texts"], spotting["rec_polys"], strict=True):
-        if not text.strip():
-            continue
-        lines.append(_line(text, poly_to_bbox(poly)))
-    return lines
+    return [
+        (text, poly_to_bbox(poly))
+        for text, poly in zip(spotting["rec_texts"], spotting["rec_polys"], strict=True)
+        if text.strip()
+    ]
 
 
 def _line(text: str, box: BBox) -> Line:
@@ -117,47 +125,30 @@ def _line(text: str, box: BBox) -> Line:
 
 
 def _blocks_page(
-    result: dict[str, Any], spotted: list[Line], width: int, height: int, lang: str
+    result: dict[str, Any], spotted: list[_Spotted], width: int, height: int, lang: str
 ) -> BuiltPage:
-    """The blocks of a layout answer in list order, each with the spotted lines that it takes.
+    """The blocks of a layout answer in list order, each with the lines that _group_lines gives it.
 
-    A spotted line goes to the first block of the list that holds its center. A block with text
-    and no spotted line takes the lines that its text is estimated to fill. A spotted line in no
-    block follows the blocks in a block of its own, and the plain text leaves it out.
-
-    The server writes the whole text of a merged group, a paragraph that goes on in another
-    column, into the first block of the group and leaves each other block of the group blank.
-    Where no block of the group holds a spotted line, its text is spread over the boxes of the
-    group by their areas, and each block takes the estimated lines of its part. Each border
-    between two parts lies at the break between two words or two reading lines nearest to its
-    share, or at the share itself where no such break lies within _CUT_REACH characters. The
-    plain text and the markdown keep the paragraph whole.
+    A spotted line goes to the first block of the list that holds its center, and one that no
+    block holds is left out. A block without a line is left out of the page as well. The plain
+    text holds the text of each block, and a paragraph that the server joined into a merged group
+    stays whole there and in the markdown.
     """
     page = Page(width=width, height=height, lang=lang, ocr_system=_OCR_SYSTEM)
     blocks = [_layout_block(block) for block in result["prunedResult"]["parsing_res_list"]]
-    stray: list[Line] = []
-    for line in spotted:
-        cx = (line.box[0] + line.box[2]) / 2
-        cy = (line.box[1] + line.box[3]) / 2
+    for text, box in spotted:
+        cx = (box[0] + box[2]) / 2
+        cy = (box[1] + box[3]) / 2
         for block in blocks:
             x0, y0, x1, y1 = block.box
             if x0 <= cx <= x1 and y0 <= cy <= y1:
-                block.spotted.append(line)
+                block.spotted.append((text, box))
                 break
-        else:
-            stray.append(line)
+    for group in _merged_groups(blocks):
+        for block, lines in zip(group, _group_lines(group), strict=True):
+            if lines:
+                page.blocks.append(Block(box=block.box, lines=lines))
     texts = ["\n".join(block.reading) for block in blocks if block.reading]
-    for block, part in zip(blocks, _block_parts(blocks), strict=True):
-        if block.spotted:
-            # reading_blocks cuts a run of rows at a gutter between two sides of running
-            # text, and so reads a table whose cells hold such text down its columns.
-            rows = group_into_lines(block.spotted, bbox_of=lambda line: line.box)
-            page.blocks.append(Block(box=block.box, lines=[line for row in rows for line in row]))
-        elif part:
-            lines = _estimated_lines(block.box, part, table=block.table)
-            page.blocks.append(Block(box=block.box, lines=lines))
-    for group in reading_blocks(stray, bbox_of=lambda line: line.box):
-        page.blocks.extend(Block(box=line.box, lines=[line]) for row in group for line in row)
     markdown = _IMAGE_LINK.sub("", result["markdown"]["text"]).strip()
     return BuiltPage(page=page, text="\n\n".join(texts), markdown=markdown or None)
 
@@ -175,15 +166,13 @@ def _layout_block(block: dict[str, Any]) -> _LayoutBlock:
     )
 
 
-def _block_parts(blocks: list[_LayoutBlock]) -> list[list[str]]:
-    """The reading lines that the line estimate of each block takes.
+def _merged_groups(blocks: list[_LayoutBlock]) -> Iterator[list[_LayoutBlock]]:
+    """The blocks in list order, a merged group together and each other block alone.
 
-    A block outside a merged group takes its own reading lines. A merged group is a block of the
-    label text with text and the blocks that directly follow it, are blank, have the label text
-    and carry its group_id, where none of these blocks holds a spotted line. Its text is spread
-    over the boxes of the group.
+    A merged group is a block of the label text with text and the blocks that directly follow it,
+    are blank, have the label text and carry its group_id. The server writes the whole text of
+    the group into its first block.
     """
-    parts = [block.reading for block in blocks]
     start = 0
     while start < len(blocks):
         end = start + 1
@@ -199,15 +188,110 @@ def _block_parts(blocks: list[_LayoutBlock]) -> list[list[str]]:
                 and blocks[end].group == blocks[start].group
             ):
                 end += 1
-        group = blocks[start:end]
-        if len(group) > 1 and not any(block.spotted for block in group):
-            parts[start:end] = _spread(blocks[start].reading, [block.box for block in group])
+        yield blocks[start:end]
         start = end
-    return parts
+
+
+def _group_lines(group: list[_LayoutBlock]) -> list[list[Line]]:
+    """The lines of each block of a group that _merged_groups gives.
+
+    The text of the group is split over the spotted lines of all its blocks, in the order of the
+    blocks, and a spotted line whose part is empty gives no line. A table block with a spotted
+    line keeps the words of the spotting answer. A group without a spotted line takes estimated
+    lines, those of a merged group from the part of the text that _spread gives each block.
+    """
+    first = group[0]
+    # reading_blocks cuts a run of rows at a gutter between two sides of running text, and so
+    # reads a table whose cells hold such text down its columns.
+    spotted = [
+        list(itertools.chain(*group_into_lines(block.spotted, bbox_of=lambda line: line[1])))
+        for block in group
+    ]
+    if not any(spotted):
+        merged = len(group) > 1
+        parts = (
+            _spread(first.reading, [block.box for block in group]) if merged else [first.reading]
+        )
+        return [
+            _estimated_lines(block.box, part, table=block.table)
+            for block, part in zip(group, parts, strict=True)
+        ]
+    if first.table:
+        return [[_line(text, box) for text, box in spotted[0]]]
+    seen = [text for lines in spotted for text, _ in lines]
+    split = iter(_split(" ".join(first.reading), seen))
+    return [
+        [_placed_line(part, line) for line in lines if (part := next(split))] for lines in spotted
+    ]
+
+
+def _split(text: str, spotted: list[str]) -> list[str]:
+    """The part of the text for each of the spotted texts, cut where the two match.
+
+    The match fixes the border between two parts where the last matched character of the text
+    before it and the first one behind it are neighbours or have white space alone between them.
+    Each other border lies halfway between those two characters and moves to the nearest break
+    within _CUT_REACH characters. A break is a run of white space or the place behind a hyphen
+    between two word characters, since the layout answer joins a word broken at the end of a line
+    with its hyphen.
+    """
+    joined = "".join(spotted)
+    # From 200 characters on, the default of autojunk leaves out of the match each character that
+    # stands for more than one percent of the text, which is each common letter.
+    matcher = difflib.SequenceMatcher(None, _folded(joined), _folded(text), autojunk=False)
+    place = {
+        match.a + i: match.b + i
+        for match in matcher.get_matching_blocks()
+        for i in range(match.size)
+    }
+    breaks = [found.start() for found in re.finditer(r"\s+|(?<=\w-)(?=\w)", text)]
+    borders = [0]
+    for end in itertools.accumulate(map(len, spotted[:-1])):
+        before = next((place[i] + 1 for i in range(end - 1, -1, -1) if i in place), 0)
+        after = next((place[i] for i in range(end, len(joined)) if i in place), len(text))
+        # A break in reach would move a border that the match fixes off the end of its line, and
+        # a short line would lose its text.
+        fixed = not text[before:after].strip()
+        borders.append(before if fixed else _border((before + after) / 2, breaks))
+    borders.append(len(text))
+    return [text[begin:end].strip() for begin, end in itertools.pairwise(borders)]
+
+
+def _folded(text: str) -> str:
+    """The text without case and accents, one character for each, so that the offsets stay."""
+    return "".join(unicodedata.normalize("NFD", char)[0].casefold()[0] for char in text)
+
+
+def _border(share: float, breaks: list[int]) -> int:
+    """The break nearest to the share, or the share where none lies within _CUT_REACH characters."""
+    near = [offset for offset in breaks if abs(offset - share) <= _CUT_REACH]
+    return min(near, key=lambda offset: abs(offset - share)) if near else round(share)
+
+
+def _placed_line(text: str, spotted: _Spotted) -> Line:
+    """The line of a layout text on the place of a spotted line."""
+    seen, box = spotted
+    return _line(text, _low_box(box) if len(text) > len(seen) else box)
+
+
+def _low_box(box: BBox) -> BBox:
+    """The box, with its height cut to a pixel less than its width."""
+    # The renderer of ocrmypdf drops a line that is higher than wide where its text needs more
+    # than ten times its width at its height, as a paragraph on the box of one digit does, or an
+    # unspaced text that _wrap keeps on one line in a tall box. A square line can come out a
+    # rounding error higher than wide in the points of the renderer, so a line stays a pixel
+    # lower than wide.
+    x0, y0, x1, y1 = box
+    return (x0, y0, x1, min(y1, y0 + x1 - x0 - 1))
 
 
 def _spread(reading: list[str], boxes: list[BBox]) -> list[list[str]]:
-    """The reading lines of each box of a merged group, cut at the shares of the box areas."""
+    """The reading lines of each box of a merged group, cut at the shares of the box areas.
+
+    Each border between two boxes lies at the break between two words or two reading lines
+    nearest to its share, or at the share itself where no such break lies within _CUT_REACH
+    characters.
+    """
     # Offsets run over the reading lines with nothing between two lines, so the length of the
     # text is the one that _wrap counts.
     starts = list(itertools.accumulate(map(len, reading[:-1]), initial=0))
@@ -224,9 +308,7 @@ def _spread(reading: list[str], boxes: list[BBox]) -> list[list[str]]:
     total = sum(areas)
     borders = [0]
     for upto in itertools.accumulate(areas[:-1]):
-        share = length * upto / total
-        near = [offset for offset in breaks if abs(offset - share) <= _CUT_REACH]
-        borders.append(min(near, key=lambda offset: abs(offset - share)) if near else round(share))
+        borders.append(_border(length * upto / total, breaks))
     borders.append(length)
     parts: list[list[str]] = []
     for begin, end in itertools.pairwise(borders):
@@ -302,12 +384,7 @@ def _estimated_lines(box: BBox, lines: list[str], *, table: bool) -> list[Line]:
         ly0 = y0 + (i * height) // len(rows)
         ly1 = y0 + ((i + 1) * height) // len(rows)
         lx1 = x0 + round((x1 - x0) * share)
-        # The renderer of ocrmypdf drops a line that is higher than wide where its text needs
-        # more than ten times its width at its height, as an unspaced text that _wrap keeps on
-        # one line in a tall box does. A square line can come out a rounding error higher than
-        # wide in the points of the renderer, so a line stays a pixel lower than wide.
-        line_box = (x0, ly0, lx1, min(ly1, ly0 + lx1 - x0 - 1))
-        estimated.append(_line(" ".join(words), line_box))
+        estimated.append(_line(" ".join(words), _low_box((x0, ly0, lx1, ly1))))
     return estimated
 
 

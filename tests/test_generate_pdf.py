@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pikepdf
 from pdfminer.high_level import extract_text
-from stub_paddleocr import ocr_answer, vl_answer
+from stub_paddleocr import ocr_answer, quad, vl_answer
 
 
 def test_generate_pdf_renders_a_textonly_pdf(run_engine, stub):
@@ -65,3 +65,30 @@ def test_unspaced_part_of_a_tall_follower_box_stays_in_the_pdf_text(run_engine, 
     )
 
     assert extract_text(out_pdf).split() == ["a" * 20, "b" * 180]
+
+
+def test_text_without_a_spotted_line_stays_in_the_pdf_text_behind_a_narrow_digit(run_engine, stub):
+    behind = "Wartung der Heizungsanlage einschließlich Prüfung der Umwälzpumpe"
+    stub.answers["layout"] = vl_answer(
+        {
+            "parsing_res_list": [
+                {
+                    "block_label": "text",
+                    "block_content": f"1 {behind}",
+                    "block_bbox": [0, 0, 600, 60],
+                    "group_id": 0,
+                }
+            ]
+        }
+    )
+    stub.answers["spotting"] = vl_answer(
+        {"spotting_res": {"rec_texts": ["1"], "rec_polys": [quad(10, 10, 30, 44)]}}
+    )
+
+    out_pdf, _ = run_engine(
+        stub.url("/layout-parsing"), (600, 200), "generate_pdf", paddle_vl_mode="combined"
+    )
+
+    # The digit and the word behind it start at one pixel of the narrow box, and the renderer
+    # then writes no space between the two.
+    assert " ".join(extract_text(out_pdf).split()).endswith(behind)

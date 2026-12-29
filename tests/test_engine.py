@@ -174,7 +174,7 @@ def test_combined_page_keeps_the_order_of_the_block_list(run_engine, stub):
 
     hocr, sidecar = run_engine(stub.url("/layout-parsing"), (1000, 1000), paddle_vl_mode="combined")
 
-    assert _hocr_words(hocr) == ["Lower", "line", "Upper", "line"]
+    assert _hocr_words(hocr) == ["Lower", "block", "Upper", "block"]
     assert sidecar == "Lower block\n\nUpper block\n"
 
 

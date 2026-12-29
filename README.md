@@ -366,10 +366,13 @@ markdown of the page. The spotting request answers with each text line and its b
 | `layout` | One | Estimated | Of the model | Yes |
 | `spotting` | One | Exact | Of the reading-order code of the plugin | No |
 
-**`combined`** puts the exact lines of the spotting answer into the blocks of the layout answer. It costs two passes of
-the model for a page, and a failure of either request fails the document. The stored text comes from the layout answer.
-A block whose text the spotting request did not find takes estimated lines, and a line in no block stays in the text
-layer of the archive PDF and out of the stored text.
+**`combined`** takes the place of each line from the spotting answer and each word from the layout answer. It costs two
+passes of the model for a page, and a failure of either request fails the document. The stored text comes from the
+layout answer. A block whose text the spotting request did not find takes estimated lines. A spotted line without layout
+text, such as a line inside a picture, is in neither the text layer of the archive PDF nor the stored text. The server
+reads the text inside a picture where its pipeline file holds `use_ocr_for_image_block: True` or where
+[`PAPERLESS_PADDLEOCR_LAYOUT_OPTIONS`](#paperless_paddleocr_layout_options-paperless_paddleocr_ocr_options-and-paperless_paddleocr_spotting_options)
+holds `{"useOcrForImageBlock": true}`.
 
 **`layout`** places each block at its box and estimates its lines from the shape of the box and the length of its
 text, so the highlight of a search hit in a PDF viewer is approximate. The stored text is the same as in `combined`. The
@@ -396,7 +399,8 @@ lost the last lines of a page of 150 lines, and a limit of 8192 held each line. 
 16384 tokens for the image of the page, the prompt and the answer together. It refuses a limit of 16383 or more with
 HTTP 500, which fails the document, and a limit of 16200 passed in a test run. An answer that needs more room than the
 model server holds ends with no error as well: in a test run under a limit of 16200, the spotting answer for a page of
-1040 lines came with HTTP 200 and held 942 items, which name 919 of the lines.
+1040 lines came with HTTP 200 and held 942 items, which name 919 of the lines. In `combined`, the words of a line that
+the spotting answer misses stand on the nearest spotted line of their block in the archive PDF.
 
 The plugin checks neither value. The server refuses a value below 1 with HTTP 422 and a message that names
 `maxNewTokens`.

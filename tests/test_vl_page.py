@@ -9,8 +9,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from stub_paddleocr import fixture_answer
+from stub_paddleocr import fixture_answer, quad
 
+from paperless_paddleocr.paddle_engine.geometry import BBox
 from paperless_paddleocr.paddle_engine.hocr import BuiltPage
 from paperless_paddleocr.paddle_engine.vl_page import build_page
 
@@ -43,6 +44,15 @@ def _spotting(*items: tuple[str, list[list[int]]]) -> dict[str, Any]:
 
 def _block_texts(built: BuiltPage) -> list[str]:
     return [" ".join(line.text for line in block.lines) for block in built.page.blocks]
+
+
+def _line_words(built: BuiltPage) -> list[tuple[str, BBox]]:
+    """The words of each line of the page, which the PDF holds, and the box of the line."""
+    return [
+        (" ".join(word.text for word in line.words), line.box)
+        for block in built.page.blocks
+        for line in block.lines
+    ]
 
 
 def test_paragraph_block_fills_the_lines_its_shape_gives():
@@ -203,24 +213,84 @@ def test_combined_block_without_a_line_takes_estimated_lines():
     assert [
         (block.box, [(line.text, line.box) for line in block.lines]) for block in built.page.blocks
     ] == [
-        ((100, 100, 600, 140), [("Upper line", (110, 105, 590, 135))]),
+        ((100, 100, 600, 140), [("Upper block", (110, 105, 590, 135))]),
         ((100, 500, 600, 540), [("Lower block", (100, 500, 600, 540))]),
     ]
 
 
-def test_combined_line_in_no_block_comes_last_and_stays_out_of_the_text():
-    layout = _layout(_block("text", "Upper block", [100, 100, 600, 140]))
+def test_combined_block_puts_its_own_words_on_the_place_of_each_spotted_line():
+    content = "Die Prüfung der Rückschlagventile beginnt im März und endet für alle Öfen im Mai"
+    layout = _layout(_block("text", content, [0, 0, 500, 100]))
     spotting = _spotting(
-        ("Upper line", [[110, 105], [590, 105], [590, 135], [110, 135]]),
-        ("Stray line", [[100, 800], [600, 800], [600, 840], [100, 840]]),
+        ("Die Prufung der beginnt", quad(10, 10, 310, 40)),
+        ("im Marz und endet fur alle Ofen im Mai", quad(10, 60, 490, 90)),
+    )
+
+    built = build_page(layout, spotting, 500, 100, "de")
+
+    assert _line_words(built) == [
+        ("Die Prüfung der Rückschlagventile beginnt", (10, 10, 310, 40)),
+        ("im März und endet für alle Öfen im Mai", (10, 60, 490, 90)),
+    ]
+
+
+def test_combined_word_joined_with_its_hyphen_stands_on_two_lines():
+    layout = _layout(_block("text", "Die neue Umwälz-pumpe läuft", [0, 0, 500, 100]))
+    spotting = _spotting(
+        ("Die neue Umwal2", quad(10, 10, 310, 40)),
+        ("pumpe lauft", quad(10, 60, 210, 90)),
+    )
+
+    built = build_page(layout, spotting, 500, 100, "de")
+
+    assert _line_words(built) == [
+        ("Die neue Umwälz-", (10, 10, 310, 40)),
+        ("pumpe läuft", (10, 60, 210, 90)),
+    ]
+
+
+def test_combined_text_around_one_space_is_cut_at_the_end_of_each_spotted_line():
+    layout = _layout(_block("text", "天地玄黃宇宙洪荒 日月盈昃辰宿列張", [0, 0, 200, 200]))
+    spotting = _spotting(
+        ("天地玄黃", quad(10, 0, 190, 40)),
+        ("宇宙洪荒", quad(10, 50, 190, 90)),
+        ("日月盈昃", quad(10, 100, 190, 140)),
+        ("辰宿列張", quad(10, 150, 190, 190)),
+    )
+
+    built = build_page(layout, spotting, 200, 200, "ch")
+
+    assert _line_words(built) == [
+        ("天地玄黃", (10, 0, 190, 40)),
+        ("宇宙洪荒", (10, 50, 190, 90)),
+        ("日月盈昃", (10, 100, 190, 140)),
+        ("辰宿列張", (10, 150, 190, 190)),
+    ]
+
+
+def test_combined_line_that_holds_its_own_digit_keeps_the_box_of_the_digit():
+    layout = _layout(_block("text", "7", [0, 0, 100, 100]))
+    spotting = _spotting(("7", quad(10, 10, 30, 44)))
+
+    built = build_page(layout, spotting, 100, 100, "en")
+
+    assert _line_words(built) == [("7", (10, 10, 30, 44))]
+
+
+def test_combined_line_without_layout_text_is_in_neither_text():
+    layout = _layout(
+        _block("text", "Upper block", [100, 100, 600, 140]),
+        _block("image", "", [100, 300, 600, 700]),
+    )
+    spotting = _spotting(
+        ("Upper line", quad(110, 105, 590, 135)),
+        ("Picture line", quad(200, 400, 500, 440)),
+        ("Stray line", quad(100, 800, 600, 840)),
     )
 
     built = build_page(layout, spotting, 1000, 1000, "en")
 
-    assert [line.text for block in built.page.blocks for line in block.lines] == [
-        "Upper line",
-        "Stray line",
-    ]
+    assert _line_words(built) == [("Upper block", (110, 105, 590, 135))]
     assert built.text == "Upper block"
 
 
@@ -338,17 +408,31 @@ def test_blank_block_outside_the_group_takes_no_text(first, second):
     assert _block_texts(built) == [_SENTENCE]
 
 
-def test_combined_group_with_a_spotted_line_keeps_the_whole_text_in_the_first_box():
+def test_combined_group_with_one_spotted_line_puts_its_whole_text_there():
     layout = _layout(
         _block("text", _SENTENCE, [0, 0, 100, 120], 0),
         _block("text", "", [200, 0, 300, 120], 0),
     )
-    spotting = _spotting(("five six seven eight", [[210, 40], [290, 40], [290, 80], [210, 80]]))
+    spotting = _spotting(("five six seven eight", quad(210, 40, 290, 80)))
 
     built = build_page(layout, spotting, 400, 200, "en")
 
-    first, second = built.page.blocks
-    assert " ".join(line.text for line in first.lines) == _SENTENCE
-    assert [(line.text, line.box) for line in second.lines] == [
-        ("five six seven eight", (210, 40, 290, 80))
+    assert _line_words(built) == [(_SENTENCE, (210, 40, 290, 80))]
+
+
+def test_combined_group_puts_each_part_on_the_spotted_line_of_its_block():
+    layout = _layout(
+        _block("text", _SENTENCE, [0, 0, 100, 120], 0),
+        _block("text", "", [200, 0, 300, 120], 0),
+    )
+    spotting = _spotting(
+        ("one two three", quad(10, 40, 90, 80)),
+        ("four five six seven eight", quad(210, 40, 290, 80)),
+    )
+
+    built = build_page(layout, spotting, 400, 200, "en")
+
+    assert _line_words(built) == [
+        ("one two three", (10, 40, 90, 80)),
+        ("four five six seven eight", (210, 40, 290, 80)),
     ]
