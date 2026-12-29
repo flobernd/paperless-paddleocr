@@ -40,20 +40,25 @@ def make_stub() -> Iterator[Callable[[], StubServer]]:
 
 @pytest.fixture
 def run_engine(tmp_path: Path) -> Callable[..., tuple[Path, str]]:
-    """Run a method of the engine on a white page of ``size`` pixels at 300 dpi.
+    """Run a method of the engine on a white page of ``size`` pixels at ``dpi``.
 
-    The call returns the path of the output and the text of the sidecar. Where the options name
-    none, the timeout is 5 seconds and the language ``eng``.
+    The call returns the path of the output and the text of the sidecar. Where the call names none,
+    the resolution is 300 dpi, the timeout 5 seconds and the language ``eng``.
     """
     # At the head of this module the import would run before sys.dont_write_bytecode is set, and
     # it would write the bytecode of the package.
     from paperless_paddleocr.paddle_engine import PaddleOCREngine
 
     def run(
-        servers: str, size: tuple[int, int], method: str = "generate_hocr", **options: Any
+        servers: str,
+        size: tuple[int, int],
+        method: str = "generate_hocr",
+        *,
+        dpi: int = 300,
+        **options: Any,
     ) -> tuple[Path, str]:
         image = tmp_path / "page.png"
-        Image.new("RGB", size, "white").save(image, dpi=(300, 300))
+        Image.new("RGB", size, "white").save(image, dpi=(dpi, dpi))
         output = tmp_path / f"page.{method.removeprefix('generate_')}"
         sidecar = tmp_path / "page.txt"
         namespace = types.SimpleNamespace(

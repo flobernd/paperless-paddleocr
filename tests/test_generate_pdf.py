@@ -7,6 +7,7 @@ into the PDF, fails here.
 from __future__ import annotations
 
 import pikepdf
+import pytest
 from pdfminer.high_level import extract_pages, extract_text
 from pdfminer.layout import LTChar
 from stub_paddleocr import ocr_answer, quad, vl_answer
@@ -26,7 +27,7 @@ def test_generate_pdf_renders_a_textonly_pdf(run_engine, stub):
     )
 
     out_pdf, sidecar = run_engine(
-        stub.url("/v2/models/ocr/infer"), (120, 40), "generate_pdf", languages=["deu"]
+        stub.url("/v2/models/ocr/infer"), (120, 40), "generate_pdf", dpi=200, languages=["deu"]
     )
 
     assert extract_text(out_pdf).split() == ["hallo", "welt"]
@@ -36,8 +37,11 @@ def test_generate_pdf_renders_a_textonly_pdf(run_engine, stub):
             (str(operator), list(operands))
             for operands, operator in pikepdf.parse_content_stream(page, "Do Tr")
         ]
+        media_box = [float(value) for value in page.mediabox]
     # Do draws an image, and text in the rendering mode 3 is invisible.
     assert drawn == [("Tr", [3])]
+    # A PNG holds its resolution in pixels per metre, so 200 dpi reads back as 199.9996.
+    assert media_box == pytest.approx([0, 0, 43.2, 14.4], abs=0.01)
     assert sidecar == "hallo welt\n"
 
 

@@ -17,28 +17,20 @@ from PIL import Image
 def render_textonly(input_file: Path, hocr_file: Path, output_pdf: Path) -> None:
     """Parse ``hocr_file`` and write an invisible-text-only ``output_pdf``.
 
-    The page is sized from the hOCR ``ocr_page`` box (input pixel
-    dimensions). hOCR carries no scan resolution, so DPI falls back to the
-    source image's own metadata and finally to 300.
+    The page takes its size in pixels from the ``ocr_page`` box of the hOCR
+    and its resolution from the page image, which ocrmypdf saves with its
+    resolution before it calls the engine.
     """
-    import ocrmypdf
     from ocrmypdf.font import MultiFontManager
     from ocrmypdf.fpdf_renderer import Fpdf2PdfRenderer
     from ocrmypdf.hocrtransform import HocrParser
 
-    ocr_page = HocrParser(hocr_file).parse()
-
-    dpi = ocr_page.dpi
-    if not dpi:
-        with Image.open(input_file) as img:
-            dpi = img.info.get("dpi", (300, 300))[0]
-
-    font_dir = Path(ocrmypdf.__file__).parent / "data"
+    with Image.open(input_file) as img:
+        dpi = img.info["dpi"][0]
     renderer = Fpdf2PdfRenderer(
-        page=ocr_page,
-        dpi=float(dpi or 300),
-        multi_font_manager=MultiFontManager(font_dir),
+        page=HocrParser(hocr_file).parse(),
+        dpi=dpi,
+        multi_font_manager=MultiFontManager(),
         invisible_text=True,
-        image=None,
     )
     renderer.render(output_pdf)
