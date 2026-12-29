@@ -19,12 +19,14 @@ from ocrmypdf.pluginspec import OcrEngine, OrientationConfidence
 from PIL import Image
 
 from paperless_paddleocr import (
-    DEFAULT_CONTENT_FORMAT,
-    DEFAULT_LAYOUT_MAX_NEW_TOKENS,
-    DEFAULT_SPOTTING_MAX_NEW_TOKENS,
-    DEFAULT_STRATEGY,
-    DEFAULT_TIMEOUT_SECONDS,
-    DEFAULT_VL_MODE,
+    CONTENT_FORMAT,
+    LAYOUT_MAX_NEW_TOKENS,
+    MARKDOWN_IGNORE_LABELS,
+    MULTI_LANG_STRATEGY,
+    SERVERS,
+    SPOTTING_MAX_NEW_TOKENS,
+    TIMEOUT,
+    VL_MODE,
     __version__,
 )
 from paperless_paddleocr.paddle_engine import client, merge, ocr_page, osd, pdf, vl_page
@@ -38,20 +40,20 @@ def _page_of(
     server: Server, image: bytes, width: int, height: int, lang: str, options: Any
 ) -> BuiltPage:
     """The page of one pass: the requests of the entry, as ``paddle_vl_mode`` selects them for vl."""
-    timeout = getattr(options, "paddle_timeout", DEFAULT_TIMEOUT_SECONDS)
+    timeout = TIMEOUT.of(options)
     if server.kind == "ocr":
         return ocr_page.build_page(client.ocr_result(server, image, timeout), width, height, lang)
-    mode = getattr(options, "paddle_vl_mode", DEFAULT_VL_MODE)
+    mode = VL_MODE.of(options)
     layout = spotting = None
     if mode != "spotting":
-        tokens = getattr(options, "paddle_layout_max_new_tokens", DEFAULT_LAYOUT_MAX_NEW_TOKENS)
-        labels = getattr(options, "paddle_markdown_ignore_labels", "").split(",")
+        tokens = LAYOUT_MAX_NEW_TOKENS.of(options)
+        labels = MARKDOWN_IGNORE_LABELS.of(options).split(",")
         ignore_labels = [label.strip() for label in labels if label.strip()]
         layout = client.layout_result(
             server, image, timeout, max_new_tokens=tokens, ignore_labels=ignore_labels
         )
     if mode != "layout":
-        tokens = getattr(options, "paddle_spotting_max_new_tokens", DEFAULT_SPOTTING_MAX_NEW_TOKENS)
+        tokens = SPOTTING_MAX_NEW_TOKENS.of(options)
         spotting = client.spotting_result(server, image, timeout, max_new_tokens=tokens)
     return vl_page.build_page(layout, spotting, width, height, lang)
 
@@ -60,7 +62,7 @@ def _combined_page(
     passes: dict[str, BuiltPage], options: Any, width: int, height: int, lang: str
 ) -> BuiltPage:
     """The page of several passes, keyed by the URL of their server, by the strategy option."""
-    strategy = getattr(options, "paddle_multi_lang_strategy", DEFAULT_STRATEGY)
+    strategy = MULTI_LANG_STRATEGY.of(options)
     log.info("PaddleOCR passes on %d servers, strategy=%s", len(passes), strategy)
     per_pass_words = {url: merge.page_words(built.page) for url, built in passes.items()}
     if strategy == "winner":
@@ -72,7 +74,7 @@ def _sidecar(built: BuiltPage, options: Any) -> str:
     # ocrmypdf joins the page texts with a form feed, which paperless-ngx turns into a
     # space and removes after a line break. One line break therefore starts the next page
     # on a line of its own, and a blank line starts it as a paragraph of its own.
-    if getattr(options, "paddle_content_format", DEFAULT_CONTENT_FORMAT) != "markdown":
+    if CONTENT_FORMAT.of(options) != "markdown":
         return f"{built.text}\n" if built.text else built.text
     sidecar = built.markdown or built.text
     return f"{sidecar}\n\n" if sidecar else sidecar
@@ -147,7 +149,7 @@ class PaddleOCREngine(OcrEngine):
         The first request that fails raises its ``ServerError``, which names
         the URL of its server, and fails the document.
         """
-        servers = parse_servers(options.paddle_servers)
+        servers = parse_servers(SERVERS.of(options))
         image = input_file.read_bytes()
         with Image.open(io.BytesIO(image)) as img:
             width, height = img.size

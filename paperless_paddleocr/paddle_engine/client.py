@@ -9,12 +9,11 @@ from typing import Any
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from paperless_paddleocr import SERVERS, TIMEOUT
 from paperless_paddleocr.env import env_str
 from paperless_paddleocr.paddle_engine.servers import Server
 
 _AUTH_HEADER = "PAPERLESS_PADDLEOCR_AUTH_HEADER"
-_SERVERS = "PAPERLESS_PADDLEOCR_SERVERS"
-_TIMEOUT = "PAPERLESS_PADDLEOCR_TIMEOUT"
 
 
 class ServerError(RuntimeError):
@@ -125,8 +124,8 @@ def _post(
         if isinstance(cause, TimeoutError):
             raise ServerError(
                 f"The PaddleOCR server at {server.url} sent no data for {timeout:g} s. "
-                f"Raise {_TIMEOUT} for a server that needs longer, or check that the server "
-                f"runs and that {_SERVERS} names its URL."
+                f"Raise {TIMEOUT.variable} for a server that needs longer, or check that the "
+                f"server runs and that {SERVERS.variable} names its URL."
             ) from error
         if isinstance(cause, http.client.BadStatusLine):
             # The text of a BadStatusLine is the raw line of the peer, line ends
@@ -134,7 +133,7 @@ def _post(
             cause = repr(cause)
         raise ServerError(
             f"The request to the PaddleOCR server at {server.url} failed ({cause}). "
-            f"Check that the server runs and that {_SERVERS} names its URL."
+            f"Check that the server runs and that {SERVERS.variable} names its URL."
         ) from error
     return _read_answer(server, raw, page)
 
@@ -180,7 +179,8 @@ def _read_answer(server: Server, raw: bytes, page: tuple[str | int, ...]) -> dic
     except (KeyError, IndexError, TypeError, ValueError) as error:
         raise ServerError(
             f"The server at {server.url} gave no answer of a PaddleOCR server of the kind "
-            f"{server.kind}. Check the entry of {_SERVERS} for this server: its kind and its URL."
+            f"{server.kind}. Check the entry of {SERVERS.variable} for this server: its kind and "
+            "its URL."
         ) from error
     raise ServerError(
         f"The PaddleOCR server at {server.url} answered with errorCode {code}: "

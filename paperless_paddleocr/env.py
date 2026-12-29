@@ -9,11 +9,13 @@ from __future__ import annotations
 import logging
 import os
 
+from paperless_paddleocr import Option
+
 log = logging.getLogger("paperless.paddleocr.env")
 
 
-def env_str(name: str, default: str = "") -> str:
-    return os.environ.get(name, "").strip() or default
+def env_str(name: str) -> str:
+    return os.environ.get(name, "").strip()
 
 
 def env_int(name: str, default: int) -> int:
@@ -47,3 +49,11 @@ def env_choice(name: str, choices: tuple[str, ...], default: str) -> str:
         )
         return default
     return value
+
+
+def env_option(option: Option[int] | Option[str]) -> int | str:
+    if isinstance(option.default, int):
+        return env_int(option.variable, option.default)
+    if option.choices:
+        return env_choice(option.variable, option.choices, option.default)
+    return env_str(option.variable) or option.default

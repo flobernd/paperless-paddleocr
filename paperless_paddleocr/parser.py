@@ -40,14 +40,8 @@ from paperless.models import ModeChoices
 from paperless.parsers.tesseract import RasterisedDocumentParser
 from paperless.version import __version__ as _host_version
 
-from paperless_paddleocr import (
-    CHOICE_OPTIONS,
-    DEFAULT_LAYOUT_MAX_NEW_TOKENS,
-    DEFAULT_SPOTTING_MAX_NEW_TOKENS,
-    DEFAULT_TIMEOUT_SECONDS,
-    __version__,
-)
-from paperless_paddleocr.env import env_choice, env_int, env_str
+from paperless_paddleocr import OPTIONS, __version__
+from paperless_paddleocr.env import env_int, env_option
 
 logger = logging.getLogger("paperless.parsing.paddleocr")
 
@@ -125,21 +119,7 @@ class PaperlessPaddleParser(RasterisedDocumentParser):
         self.log = logger
 
         # Plugin-specific env vars, read once per parser instance.
-        self._env_args: dict[str, Any] = {
-            **{
-                option: env_choice(variable, choices, default)
-                for option, variable, choices, default in CHOICE_OPTIONS
-            },
-            "paddle_layout_max_new_tokens": env_int(
-                "PAPERLESS_PADDLEOCR_LAYOUT_MAX_NEW_TOKENS", DEFAULT_LAYOUT_MAX_NEW_TOKENS
-            ),
-            "paddle_markdown_ignore_labels": env_str("PAPERLESS_PADDLEOCR_MARKDOWN_IGNORE_LABELS"),
-            "paddle_servers": env_str("PAPERLESS_PADDLEOCR_SERVERS"),
-            "paddle_spotting_max_new_tokens": env_int(
-                "PAPERLESS_PADDLEOCR_SPOTTING_MAX_NEW_TOKENS", DEFAULT_SPOTTING_MAX_NEW_TOKENS
-            ),
-            "paddle_timeout": env_int("PAPERLESS_PADDLEOCR_TIMEOUT", DEFAULT_TIMEOUT_SECONDS),
-        }
+        self._env_args: dict[str, Any] = {option.name: env_option(option) for option in OPTIONS}
 
     def construct_ocrmypdf_parameters(
         self,

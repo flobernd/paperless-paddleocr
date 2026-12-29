@@ -39,16 +39,15 @@ import ocrmypdf
 import pikepdf
 
 from paperless_paddleocr import (
-    CHOICE_OPTIONS,
-    CONTENT_FORMATS,
-    DEFAULT_CONTENT_FORMAT,
-    DEFAULT_LAYOUT_MAX_NEW_TOKENS,
-    DEFAULT_SPOTTING_MAX_NEW_TOKENS,
-    DEFAULT_STRATEGY,
-    DEFAULT_TIMEOUT_SECONDS,
-    DEFAULT_VL_MODE,
-    STRATEGY_CHOICES,
-    VL_MODES,
+    CONTENT_FORMAT,
+    LAYOUT_MAX_NEW_TOKENS,
+    MARKDOWN_IGNORE_LABELS,
+    MULTI_LANG_STRATEGY,
+    OPTIONS,
+    SERVERS,
+    SPOTTING_MAX_NEW_TOKENS,
+    TIMEOUT,
+    VL_MODE,
 )
 from paperless_paddleocr.paddle_engine import PaddleOCREngine, servers
 
@@ -79,8 +78,7 @@ def add_options(parser: Any) -> None:
     )
     paddle.add_argument(
         "--paddle-servers",
-        default="",
-        dest="paddle_servers",
+        default=SERVERS.default,
         metavar="LIST",
         help=(
             "Comma-separated list of PaddleOCR servers. Each entry is a URL or "
@@ -92,9 +90,8 @@ def add_options(parser: Any) -> None:
     )
     paddle.add_argument(
         "--paddle-multi-lang-strategy",
-        choices=STRATEGY_CHOICES,
-        default=DEFAULT_STRATEGY,
-        dest="paddle_multi_lang_strategy",
+        choices=MULTI_LANG_STRATEGY.choices,
+        default=MULTI_LANG_STRATEGY.default,
         help=(
             "How to combine the passes of several ocr servers: 'winner' "
             "(default, keep the pass with the highest score, the sum of the "
@@ -104,9 +101,8 @@ def add_options(parser: Any) -> None:
     )
     paddle.add_argument(
         "--paddle-vl-mode",
-        choices=VL_MODES,
-        default=DEFAULT_VL_MODE,
-        dest="paddle_vl_mode",
+        choices=VL_MODE.choices,
+        default=VL_MODE.default,
         help=(
             "The requests of a page to a vl server: 'combined' (default, the "
             "layout request for the blocks and the spotting request for the "
@@ -117,30 +113,27 @@ def add_options(parser: Any) -> None:
     paddle.add_argument(
         "--paddle-layout-max-new-tokens",
         type=int,
-        default=DEFAULT_LAYOUT_MAX_NEW_TOKENS,
-        dest="paddle_layout_max_new_tokens",
+        default=LAYOUT_MAX_NEW_TOKENS.default,
         metavar="TOKENS",
         help=(
             "The most tokens that the model of a vl server writes for each block "
-            f"of a layout request (default: {DEFAULT_LAYOUT_MAX_NEW_TOKENS})."
+            f"of a layout request (default: {LAYOUT_MAX_NEW_TOKENS.default})."
         ),
     )
     paddle.add_argument(
         "--paddle-spotting-max-new-tokens",
         type=int,
-        default=DEFAULT_SPOTTING_MAX_NEW_TOKENS,
-        dest="paddle_spotting_max_new_tokens",
+        default=SPOTTING_MAX_NEW_TOKENS.default,
         metavar="TOKENS",
         help=(
             "The most tokens that the model of a vl server writes for the page "
-            f"of a spotting request (default: {DEFAULT_SPOTTING_MAX_NEW_TOKENS})."
+            f"of a spotting request (default: {SPOTTING_MAX_NEW_TOKENS.default})."
         ),
     )
     paddle.add_argument(
         "--paddle-content-format",
-        choices=CONTENT_FORMATS,
-        default=DEFAULT_CONTENT_FORMAT,
-        dest="paddle_content_format",
+        choices=CONTENT_FORMAT.choices,
+        default=CONTENT_FORMAT.default,
         help=(
             "Document content stored by paperless: plain text (default) or the "
             "markdown of each page where its vl server answers with one."
@@ -148,8 +141,7 @@ def add_options(parser: Any) -> None:
     )
     paddle.add_argument(
         "--paddle-markdown-ignore-labels",
-        default="",
-        dest="paddle_markdown_ignore_labels",
+        default=MARKDOWN_IGNORE_LABELS.default,
         metavar="LIST",
         help=(
             "Comma-separated list of the block labels that the markdown of a "
@@ -161,69 +153,48 @@ def add_options(parser: Any) -> None:
     paddle.add_argument(
         "--paddle-timeout",
         type=int,
-        default=DEFAULT_TIMEOUT_SECONDS,
-        dest="paddle_timeout",
+        default=TIMEOUT.default,
         metavar="SECONDS",
         help=(
             "Seconds each wait for data from a server may last before the "
-            f"document fails (default: {DEFAULT_TIMEOUT_SECONDS})."
+            f"document fails (default: {TIMEOUT.default})."
         ),
     )
-
-
-def _checked_choice(
-    options: Any, name: str, variable: str, choices: tuple[str, ...], default: str
-) -> None:
-    # argparse validates `choices=` on CLI usage, but the Python API
-    # (ocrmypdf.ocr(paddle_vl_mode=…)) skips that check. An unknown value fails
-    # here, where it would otherwise fall through to another variant
-    # (combined for the VL mode).
-    value = getattr(options, name, default)
-    if value not in choices:
-        raise ValueError(
-            f"{variable} (option {name}) has the unknown value {value!r}. "
-            f"Valid choices: {list(choices)}."
-        )
 
 
 @ocrmypdf.hookimpl
 def check_options(options: Any) -> None:
     """Validate the PaddleOCR options, with no process and no request to a server."""
-    for option, variable, choices, default in CHOICE_OPTIONS:
-        _checked_choice(options, option, variable, choices, default)
+    for option in OPTIONS:
+        value = option.of(options)
+        # argparse validates `choices=` on CLI usage, but the Python API
+        # (ocrmypdf.ocr(paddle_vl_mode=…)) skips that check. An unknown value fails
+        # here, where it would otherwise fall through to another variant
+        # (combined for the VL mode).
+        if option.choices and value not in option.choices:
+            raise ValueError(
+                f"{option.label} has the unknown value {value!r}. "
+                f"Valid choices: {list(option.choices)}."
+            )
+        # The parser passes the value of PAPERLESS_OCR_USER_ARGS with its JSON type,
+        # and the reader of the option would fail a JSON array with an AttributeError
+        # that names no setting.
+        if isinstance(option.default, str) and not isinstance(value, str):
+            raise ValueError(
+                f"{option.label} holds a {type(value).__name__}. "
+                "Write its value as one string, in PAPERLESS_OCR_USER_ARGS as well."
+            )
 
     # A quoted number in PAPERLESS_OCR_USER_ARGS reaches this check as a str,
     # and the comparison alone would fail it with a TypeError that names no
     # setting.
-    timeout = getattr(options, "paddle_timeout", DEFAULT_TIMEOUT_SECONDS)
+    timeout = TIMEOUT.of(options)
     if not isinstance(timeout, int | float) or timeout < 1:
         raise ValueError(
-            f"PAPERLESS_PADDLEOCR_TIMEOUT (option paddle_timeout) is {timeout!r}. "
-            "Set it to a number of seconds of 1 or more."
+            f"{TIMEOUT.label} is {timeout!r}. Set it to a number of seconds of 1 or more."
         )
 
-    # The parser passes the value of PAPERLESS_OCR_USER_ARGS with its JSON type,
-    # and parse_servers would fail a JSON array with an AttributeError that
-    # names no setting.
-    server_list = getattr(options, "paddle_servers", "")
-    if not isinstance(server_list, str):
-        raise ValueError(
-            f"{servers.SETTING} holds a {type(server_list).__name__}. "
-            "Write the server list as one string of comma-separated entries, "
-            "in PAPERLESS_OCR_USER_ARGS as well."
-        )
-    servers.parse_servers(server_list)
-
-    # A JSON array in PAPERLESS_OCR_USER_ARGS would fail the split of the engine
-    # with an AttributeError that names no setting.
-    labels = getattr(options, "paddle_markdown_ignore_labels", "")
-    if not isinstance(labels, str):
-        raise ValueError(
-            "PAPERLESS_PADDLEOCR_MARKDOWN_IGNORE_LABELS (option "
-            f"paddle_markdown_ignore_labels) holds a {type(labels).__name__}. "
-            "Write the labels as one string of comma-separated labels, "
-            "in PAPERLESS_OCR_USER_ARGS as well."
-        )
+    servers.parse_servers(SERVERS.of(options))
 
 
 def _form_xobjects(holder: Any, seen: set[tuple[int, int]]) -> Iterator[Any]:
@@ -328,7 +299,7 @@ def validate(pdfinfo: Any, options: Any) -> None:
     if not path:
         return
     try:
-        if getattr(options, "paddle_content_format", DEFAULT_CONTENT_FORMAT) != "markdown":
+        if CONTENT_FORMAT.of(options) != "markdown":
             return
         release = tuple(int(part) for part in ocrmypdf.__version__.split(".")[:2])
         if release < _STRIPS_NESTED_TEXT:
