@@ -76,8 +76,8 @@ def test_group_into_lines_handles_a_slightly_rotated_page():
 
 def test_group_into_lines_keeps_two_rows_apart_where_a_tall_label_touches_the_lower_one():
     # Two rows of a table, a label and an amount each. The box of the tall label reaches 1 px
-    # into the amount of the lower row, so the overlap pass puts the label into that row, and
-    # the baseline of the upper amount takes it back.
+    # into the amount of the lower row, so the overlap pass puts the lower row into the row of
+    # the label, and the baseline of the upper amount takes the label back.
     rent, rent_amount = (0, 0, 100, 40), (150, 6, 250, 35)
     fees, fees_amount = (0, 42, 100, 54), (150, 39, 250, 53)
     lines = group_into_lines([rent, rent_amount, fees, fees_amount], bbox_of=_box)
