@@ -30,7 +30,7 @@ htmlcov/
 .DS_Store
 Thumbs.db
 
-# Local bootstrap output (sdist + setup.sh staged for /custom-cont-init.d)
+# Local bootstrap output (wheel + setup.sh staged for /custom-cont-init.d)
 bootstrap/
 
 # Claude Code per-user local overrides (machine-specific paths, not shared)

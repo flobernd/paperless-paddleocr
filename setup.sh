@@ -6,19 +6,18 @@
 #
 #   setup.sh
 #   paperless-paddleocr/
-#     paperless-paddleocr.tar.gz or paperless_paddleocr-*.whl
+#     paperless_paddleocr-*.whl
 #
 # The image runs every file at the top of that directory with bash and skips
-# directories, so the artifact goes into the subdirectory.
+# directories, so the wheel goes into the subdirectory.
 #
 # This script installs the plugin into python3, the interpreter that runs
 # paperless. The paperless-ngx image holds the dependencies of the plugin, so
 # pip adds the plugin alone.
 #
-# A pre-built artifact is REQUIRED in the subdirectory - paperless-paddleocr
-# is not published to PyPI. The script supports both shapes:
-#   * paperless-paddleocr.tar.gz   (sdist)
-#   * paperless_paddleocr-*.whl    (wheel - any version, first match wins)
+# A pre-built wheel is REQUIRED in the subdirectory - paperless-paddleocr is
+# not published to PyPI. The script takes a wheel of any version, and the first
+# match wins.
 #
 # Obtain a wheel with either of:
 #   pip wheel --no-deps "git+https://github.com/flobernd/paperless-paddleocr.git@master"
@@ -31,31 +30,20 @@
 
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ARTIFACT_DIR="${SCRIPT_DIR}/paperless-paddleocr"
-# The sdist before the first wheel, and the subdirectory before the
-# script's own directory, where earlier releases put the artifact. nullglob
-# drops an unmatched wheel pattern instead of keeping it as a literal.
-ARTIFACTS=()
-shopt -s nullglob
-for dir in "${ARTIFACT_DIR}" "${SCRIPT_DIR}"; do
-    if [ -f "${dir}/paperless-paddleocr.tar.gz" ]; then
-        ARTIFACTS+=("${dir}/paperless-paddleocr.tar.gz")
-    fi
-    ARTIFACTS+=("${dir}"/paperless_paddleocr-*.whl)
-done
-shopt -u nullglob
-
 PACKAGE_NAME="paperless-paddleocr"
+WHEEL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/${PACKAGE_NAME}"
+# nullglob drops an unmatched pattern instead of keeping it as a literal.
+shopt -s nullglob
+WHEELS=("${WHEEL_DIR}"/paperless_paddleocr-*.whl)
 
 if python3 -m pip show "${PACKAGE_NAME}" >/dev/null 2>&1; then
     echo "${PACKAGE_NAME} already installed - skipping pip install"
-elif [ ${#ARTIFACTS[@]} -gt 0 ]; then
-    echo "=== Installing ${PACKAGE_NAME} from ${ARTIFACTS[0]} ==="
-    python3 -m pip install --no-cache-dir "${ARTIFACTS[0]}"
+elif [ ${#WHEELS[@]} -gt 0 ]; then
+    echo "=== Installing ${PACKAGE_NAME} from ${WHEELS[0]} ==="
+    python3 -m pip install --no-cache-dir "${WHEELS[0]}"
 else
-    echo "ERROR: no paperless-paddleocr artifact found." >&2
-    echo "       Put paperless-paddleocr.tar.gz or paperless_paddleocr-*.whl into ${ARTIFACT_DIR}/." >&2
+    echo "ERROR: no paperless-paddleocr wheel found." >&2
+    echo "       Put paperless_paddleocr-*.whl into ${WHEEL_DIR}/." >&2
     echo "       See the section on the bootstrap script in README.md for how to build one." >&2
     exit 1
 fi

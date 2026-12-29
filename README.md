@@ -170,8 +170,8 @@ docker build \
 
 ### B. Bootstrap script (Compose, no custom image)
 
-[`setup.sh`](setup.sh) installs a plugin artifact into the interpreter that runs paperless-ngx. paperless-paddleocr is
-not published to PyPI, so build a wheel first, with either of these:
+[`setup.sh`](setup.sh) installs a wheel of the plugin into the interpreter that runs paperless-ngx. paperless-paddleocr
+is not published to PyPI, so build the wheel first, with either of these:
 
 ```bash
 # Either:
@@ -185,11 +185,10 @@ docker cp paddleocr-extract:/dist/. ./dist/
 docker rm paddleocr-extract
 ```
 
-Replace each `master` with a release tag for a reproducible artifact.
+Replace each `master` with a release tag for a reproducible wheel.
 
-The script goes at the top of `/custom-cont-init.d/`. The artifact, a `paperless_paddleocr-*.whl` or a
-`paperless-paddleocr.tar.gz`, goes into the subdirectory `paperless-paddleocr/`, because the paperless-ngx image runs
-every file at the top of that folder with bash at each start and skips directories:
+The script goes at the top of `/custom-cont-init.d/`. The wheel goes into the subdirectory `paperless-paddleocr/`,
+because the paperless-ngx image runs every file at the top of that folder with bash at each start and skips directories:
 
 ```text
 custom-cont-init.d/
@@ -203,13 +202,13 @@ image runs nothing from it unless the folder and its top-level entries belong to
 does not look inside `paperless-paddleocr/`, and the script installs the files there as root, so only root should be
 able to write them.
 
-A script that fails, as `setup.sh` does without an artifact, does not stop the container: paperless-ngx then runs
-without the plugin and gives each document to its built-in parser, so check the log of the container for the line with
+A script that fails, as `setup.sh` does without a wheel, does not stop the container: paperless-ngx then runs without
+the plugin and gives each document to its built-in parser, so check the log of the container for the line with
 `bootstrap complete` that the script prints at the end of a run that passed.
 
 The script skips the install when the plugin is installed, so a restart of the same container installs nothing. A
 recreated container, for example after an image pull, a change to the compose file, or `docker compose down` and `up`,
-starts with an empty writable layer, and the script installs the artifact again.
+starts with an empty writable layer, and the script installs the wheel again.
 
 ### C. Non-Docker host install
 
@@ -243,9 +242,9 @@ Rebuild the custom image with the recipe of the ref that `PLUGIN_REF` names, and
 `PLUGIN_REF` names a release tag, set the newer tag first.
 
 A bootstrap install skips the plugin when a version of it is installed, so a restart of the same container keeps the old
-version. Replace the artifact in `paperless-paddleocr/` with that of the new ref and recreate the container, which
-starts without the plugin, so the script installs the new artifact. The script installs the first artifact it finds, so
-an older one left beside the new one can be installed again.
+version. Replace the wheel in `paperless-paddleocr/` with that of the new ref and recreate the container, which starts
+without the plugin, so the script installs the new wheel. The script installs the first wheel it finds, so an older one
+left beside the new one can be installed again.
 
 For a host install, remove the plugin with `pip uninstall paperless-paddleocr` and run the install again. pip keeps an
 installed plugin whose version equals that of the ref, and each commit of `master` between two releases carries the
