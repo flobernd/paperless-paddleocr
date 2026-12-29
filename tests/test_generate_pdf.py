@@ -10,7 +10,7 @@ import pikepdf
 import pytest
 from pdfminer.high_level import extract_pages, extract_text
 from pdfminer.layout import LTChar
-from stub_paddleocr import ocr_answer, quad, vl_answer
+from stub_paddleocr import ocr_answer, pruned_page, quad, vl_answer
 
 _DESCRIPTION = "Wartung der Heizungsanlage einschließlich Prüfung der Umwälzpumpe"
 
@@ -43,6 +43,14 @@ def test_generate_pdf_renders_a_textonly_pdf(run_engine, stub):
     # A PNG holds its resolution in pixels per metre, so 200 dpi reads back as 199.9996.
     assert media_box == pytest.approx([0, 0, 43.2, 14.4], abs=0.01)
     assert sidecar == "hallo welt\n"
+
+
+def test_text_of_a_page_image_with_a_resolution_of_zero_stays_in_the_pdf(run_engine, stub):
+    stub.answers["ocr"] = ocr_answer(pruned_page(("hallo", (4, 4, 54, 30), 0.95)))
+
+    out_pdf, _ = run_engine(stub.url("/v2/models/ocr/infer"), (120, 40), "generate_pdf", dpi=0)
+
+    assert extract_text(out_pdf).split() == ["hallo"]
 
 
 def test_unspaced_part_of_a_tall_follower_box_stays_in_the_pdf_text(run_engine, stub):

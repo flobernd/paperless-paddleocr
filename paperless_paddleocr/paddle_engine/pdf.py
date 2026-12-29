@@ -26,7 +26,10 @@ def render_textonly(input_file: Path, hocr_file: Path, output_pdf: Path) -> None
     from ocrmypdf.hocrtransform import HocrParser
 
     with Image.open(input_file) as img:
-        dpi = img.info["dpi"][0]
+        # ocrmypdf 17.4.2 rounds the resolution of the page image to whole numbers, which gives
+        # zero below 0.5 dpi. It scales the text page to the page that it lays it over, so the
+        # text stands in its place at 300 dpi as well.
+        dpi = img.info["dpi"][0] or 300
     renderer = Fpdf2PdfRenderer(
         page=HocrParser(hocr_file).parse(),
         dpi=dpi,
