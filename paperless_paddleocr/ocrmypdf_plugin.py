@@ -331,14 +331,13 @@ def _keeps_input_text(pdfinfo: Any, options: Any) -> bool:
     invisible kind. A run in another mode counts too, since ``skip_text``
     leaves a page with text as it is.
     """
-    if getattr(options, "force_ocr", False):
+    if options.force_ocr:
         return False
-    if not getattr(options, "redo_ocr", False):
+    if not options.redo_ocr:
         return True
     with pikepdf.open(pdfinfo.filename, inherit_page_attributes=True) as pdf:
         return any(
-            info is None
-            or any(True for _ in info.get_textareas(visible=True, corrupt=None))
+            any(True for _ in info.get_textareas(visible=True, corrupt=None))
             or _keeps_text(pdf, page)
             for info, page in zip(pdfinfo.pages, pdf.pages, strict=True)
         )
