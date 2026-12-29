@@ -42,10 +42,11 @@ def union_boxes(boxes: Iterable[BBox]) -> BBox:
 def estimate_word_boxes(words: Sequence[str], box: BBox) -> list[BBox]:
     """Spread ``words`` across a line ``box`` by a length-weighted partition.
 
-    Used when an answer gives the text of a line but no box for each word:
-    each line of a PaddleOCR-VL answer, and a line of an OCR answer without
-    word boxes. The invisible text layer still needs *a* position per word,
-    so the line box width is divided up:
+    Used when an answer gives the text of a line but no usable box for each
+    word: each line of a PaddleOCR-VL answer, and a line of an OCR answer
+    that has no word boxes or whose tokens do not spell its text. The
+    invisible text layer still needs *a* position per word, so the line box
+    width is divided up:
 
     * A word's weight is ``max(1, len(word))``.
     * Each inter-word gap weighs ``0.5``, since a space is narrower than a glyph.

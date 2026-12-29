@@ -86,7 +86,7 @@ class BuiltPage:
 
 
 def words_from_text(text: str, box: BBox, confidence: int) -> list[Word]:
-    """Words of ``text`` spread across ``box`` for an engine that returned no per-word boxes.
+    """Words of ``text`` spread across ``box`` for a line without usable word boxes.
 
     The list stands from left to right, so a text that runs from the right has its first word at
     the right edge of ``box`` and at the end of the list. ocrmypdf before 17.14 writes the space
