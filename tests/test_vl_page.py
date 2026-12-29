@@ -508,6 +508,15 @@ def test_combined_table_cell_takes_a_line_that_shares_no_character_with_it():
     assert _line_words(built) == [("1", (10, 10, 30, 40))]
 
 
+def test_combined_korean_table_cell_stands_on_the_line_with_its_own_syllables():
+    layout = _table(("규격",))
+    spotting = _spotting(("가격", quad(10, 10, 70, 40)), ("규격", quad(410, 10, 470, 40)))
+
+    built = build_page(layout, spotting, 600, 200, "korean")
+
+    assert _line_words(built) == [("규격", (410, 10, 470, 40))]
+
+
 def test_merged_groups_of_the_saved_answer_spread_over_their_boxes():
     fixture = Path(__file__).parent / "fixtures" / "layout-merged-groups.json"
     blocks = json.loads(fixture.read_text(encoding="utf-8"))

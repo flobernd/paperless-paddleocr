@@ -380,7 +380,15 @@ def _split(text: str, spotted: list[str]) -> list[str]:
 
 def _folded(text: str) -> str:
     """The text without case and accents, one character for each, so that the offsets stay."""
-    return "".join(unicodedata.normalize("NFD", char)[0].casefold()[0] for char in text)
+    return "".join(_unaccented(char).casefold()[0] for char in text)
+
+
+def _unaccented(char: str) -> str:
+    """The character without its accents, which are the combining marks of its decomposed form."""
+    decomposed = unicodedata.normalize("NFD", char)
+    # A Hangul syllable decomposes into its letters, and different syllables share the first one.
+    accents_alone = all(unicodedata.category(other).startswith("M") for other in decomposed[1:])
+    return decomposed[0] if accents_alone else char
 
 
 def _border(share: float, breaks: list[int]) -> int:
