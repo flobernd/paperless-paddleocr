@@ -50,10 +50,10 @@ _OCR_SYSTEM = "PaddleOCR-VL via paperless-paddleocr"
 _GLYPH_WIDTH = 0.5
 _LINE_PITCH = 1.2
 
-#: A border between two parts of a text, for two boxes of a merged group or for two spotted
-#: lines, moves to a break within this many characters. A cut inside a word costs a search hit in
-#: a PDF viewer, and a text without spaces, such as Chinese, has no break near most borders, so a
-#: border there stays where it is.
+#: A border between two boxes of a merged group, or one between two spotted lines that the match
+#: leaves open, moves to a break within this many characters. A cut inside a word costs a search
+#: hit in a PDF viewer, and a text without spaces, such as Chinese, has no break near most
+#: borders, so a border there stays where it is.
 _CUT_REACH = 16
 
 #: The request asks for no image, so the link that the server writes for an
