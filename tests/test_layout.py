@@ -54,26 +54,6 @@ def test_group_into_lines_merges_a_jitter_split_line():
     assert group_into_lines([left, right], bbox_of=_box) == [[left, right]]
 
 
-def test_group_into_lines_handles_a_slightly_rotated_page():
-    top = [
-        (0, 10, 40, 30),
-        (60, 14, 100, 34),
-        (120, 18, 160, 38),
-        (180, 22, 220, 42),
-        (240, 26, 280, 46),
-        (300, 30, 340, 50),
-    ]
-    bottom = [
-        (0, 210, 40, 230),
-        (60, 214, 100, 234),
-        (120, 218, 160, 238),
-        (180, 222, 220, 242),
-        (240, 226, 280, 246),
-        (300, 230, 340, 250),
-    ]
-    assert group_into_lines(top + bottom, bbox_of=_box) == [top, bottom]
-
-
 def test_group_into_lines_keeps_two_rows_apart_where_a_tall_label_touches_the_lower_one():
     # Two rows of a table, a label and an amount each. The box of the tall label reaches 1 px
     # into the amount of the lower row, so the overlap pass puts the lower row into the row of

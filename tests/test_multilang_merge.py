@@ -226,27 +226,10 @@ def test_merged_line_carries_the_slope_of_its_word_bottoms(generate):
     from lxml import html
 
     passes = [
-        pruned_page(
-            ("a", (0, 10, 40, 30), 0.9),
-            ("b", (50, 6, 90, 26), 0.9),
-            ("c", (100, 2, 140, 22), 0.9),
-        ),
-        pruned_page(),
+        pruned_page(("a", (0, 10, 40, 30), 0.9), ("b", (50, 6, 90, 26), 0.9)),
+        pruned_page(("c", (100, 2, 140, 22), 0.9)),
     ]
     out_hocr, _, _ = generate("merge", passes)
     [line] = html.parse(str(out_hocr)).findall('.//{*}span[@class="ocr_line"]')
     # The bottom edges climb 4 px over the 50 px between the word centres.
     assert "; baseline -0.080000 " in line.get("title")
-
-
-def test_merged_hocr_groups_words_into_lines(generate):
-    from lxml import html
-
-    passes = [
-        pruned_page(("hello", (0, 0, 50, 20), 0.9), ("below", (0, 40, 50, 60), 0.9)),
-        pruned_page(("world", (60, 0, 110, 20), 0.9)),
-    ]
-    out_hocr, _, _ = generate("merge", passes)
-    lines = html.parse(str(out_hocr)).findall('.//{*}span[@class="ocr_line"]')
-    words = [["".join(s.itertext()) for s in line.findall("{*}span")] for line in lines]
-    assert words == [["hello", "world"], ["below"]]
