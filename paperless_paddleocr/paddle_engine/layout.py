@@ -145,7 +145,14 @@ def _reassign(rows: list[_Row]) -> list[_Row]:
 
 
 def _merge_rows(rows: list[_Row]) -> list[_Row]:
-    """Merge rows split by the greedy pass (Tesseract ``expand_rows``)."""
+    """Merge rows split by the greedy pass (Tesseract ``expand_rows``).
+
+    Sorted by mean member baseline rather than the fitted intercept: the
+    intercept extrapolates to x = 0, which on a skewed page shifts long rows
+    by slope * x relative to short rows evaluated at their own position.
+    The mean of a merged row lies between the means of the rows in it, so
+    the rows come back in this order, from top to bottom.
+    """
     merged: list[_Row] = []
     for row in sorted(rows, key=lambda r: r.mean_baseline):
         if merged:
@@ -158,24 +165,13 @@ def _merge_rows(rows: list[_Row]) -> list[_Row]:
     return merged
 
 
-def _order(rows: list[_Row]) -> list[list[_Span]]:
-    """Rows top-to-bottom, spans left-to-right.
-
-    Sorted by mean member baseline rather than the fitted intercept: the
-    intercept extrapolates to x = 0, which on a skewed page shifts long rows
-    by slope * x relative to short rows evaluated at their own position.
-    The mean baseline compares rows in the same frame the merge pass uses.
-    """
-    ordered = sorted(rows, key=lambda r: r.mean_baseline)
-    return [sorted(row.spans, key=lambda s: s.bbox[0]) for row in ordered]
-
-
 def _group_spans[T](
     items: Sequence[T],
     bbox_of: Callable[[T], BBox],
 ) -> list[list[_Span]]:
     spans = [_Span(item, bbox_of(item)) for item in items]
-    return _order(_merge_rows(_reassign(_assign_overlap_rows(spans))))
+    rows = _merge_rows(_reassign(_assign_overlap_rows(spans)))
+    return [sorted(row.spans, key=lambda s: s.bbox[0]) for row in rows]
 
 
 def group_into_lines[T](
