@@ -45,20 +45,6 @@ from paperless_paddleocr.env import env_int, env_option
 
 logger = logging.getLogger("paperless.parsing.paddleocr")
 
-_BUILDER_HOOK_PRESENT: Final[bool] = hasattr(
-    RasterisedDocumentParser, "construct_ocrmypdf_parameters"
-)
-_BUILDER_HOOK_MISSING: Final[str] = (
-    "paperless-ngx's RasterisedDocumentParser no longer defines "
-    "construct_ocrmypdf_parameters, so paperless-paddleocr cannot attach its engine"
-)
-# The module stays importable so that a broken install cannot pass unnoticed.
-# The registry logs a failed import once and then gives each document to
-# Tesseract, whereas a parser that fails at construction fails each
-# consumption with this message.
-if not _BUILDER_HOOK_PRESENT:
-    logger.error(_BUILDER_HOOK_MISSING)
-
 _TESTED_MAJOR: Final[int] = 3
 if _host_version[0] > _TESTED_MAJOR:
     logger.warning(
@@ -111,10 +97,17 @@ class PaperlessPaddleParser(RasterisedDocumentParser):
         return env_int("PAPERLESS_PADDLEOCR_SCORE", default=15)
 
     def __init__(self, logging_group: object | None = None) -> None:
-        # The guard raises before the parent creates its scratch directory,
-        # which no __exit__ would remove after a failed construction.
-        if not _BUILDER_HOOK_PRESENT:
-            raise RuntimeError(_BUILDER_HOOK_MISSING)
+        # Without the method the parent runs Tesseract under the name of this
+        # parser. A check at import would cost the parser alone, because the
+        # registry passes over a module that fails to import and gives each
+        # document to Tesseract. The check comes ahead of the constructor of the
+        # parent, which creates a scratch directory that no __exit__ removes
+        # after a failed construction.
+        if not hasattr(RasterisedDocumentParser, "construct_ocrmypdf_parameters"):
+            raise RuntimeError(
+                "paperless-ngx's RasterisedDocumentParser no longer defines "
+                "construct_ocrmypdf_parameters, so paperless-paddleocr cannot attach its engine"
+            )
         super().__init__(logging_group)
         self.log = logger
 
