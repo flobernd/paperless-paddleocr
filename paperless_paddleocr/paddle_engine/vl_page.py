@@ -35,6 +35,7 @@ from paperless_paddleocr.paddle_engine.hocr import (
     Line,
     Page,
     order_page,
+    plain_text,
     words_from_text,
 )
 from paperless_paddleocr.paddle_engine.layout import group_into_lines
@@ -149,9 +150,9 @@ def _blocks_page(
         for block, lines in zip(group, _group_lines(group), strict=True):
             if lines:
                 page.blocks.append(Block(box=block.box, lines=lines))
-    texts = ["\n".join(block.reading) for block in blocks if block.reading]
+    text = plain_text(block.reading for block in blocks if block.reading)
     markdown = _IMAGE_LINK.sub("", result["markdown"]["text"]).strip()
-    return BuiltPage(page=page, text="\n\n".join(texts), markdown=markdown or None)
+    return BuiltPage(page=page, text=text, markdown=markdown or None)
 
 
 def _layout_block(block: dict[str, Any]) -> _LayoutBlock:

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -228,6 +228,14 @@ def render_hocr(page: Page) -> str:
     return "\n".join(out)
 
 
+def plain_text(blocks: Iterable[Iterable[str]]) -> str:
+    """The plain text of a page from the lines of each of its blocks.
+
+    The blank line between two blocks gives paperless-ngx paragraphs.
+    """
+    return "\n\n".join("\n".join(lines) for lines in blocks)
+
+
 def order_page(page: Page) -> str:
     """Reorder page.blocks in banded reading order and return the sidecar text.
 
@@ -239,8 +247,8 @@ def order_page(page: Page) -> str:
     grouped = reading_blocks(page.blocks, bbox_of=lambda b: b.box)
     ordered = [blk for group in grouped for row in group for blk in row]
     page.blocks = ordered
-    return "\n\n".join(
-        "\n".join(line.text for row in group for blk in row for line in blk.lines if line.text)
+    return plain_text(
+        [line.text for row in group for blk in row for line in blk.lines if line.text]
         for group in grouped
     )
 

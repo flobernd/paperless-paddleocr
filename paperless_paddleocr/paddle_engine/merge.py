@@ -24,6 +24,7 @@ from paperless_paddleocr.paddle_engine.hocr import (
     Word,
     clamp_box,
     clean_text,
+    plain_text,
     words_baseline,
 )
 from paperless_paddleocr.paddle_engine.layout import reading_blocks
@@ -95,10 +96,7 @@ def _winner(per_pass_words: dict[str, list[Word]]) -> str:
 def _merge_page(
     per_pass_words: dict[str, list[Word]], *, width: int, height: int, lang: str
 ) -> BuiltPage:
-    """The page and the sidecar of the NMS merge, labelled with the language ``lang``.
-
-    The blank line between two blocks of the sidecar gives paperless-ngx paragraphs.
-    """
+    """The page and the sidecar of the NMS merge, labelled with the language ``lang``."""
     flat = [w for words in per_pass_words.values() for w in words]
     merged = _nms_merge(flat)
     log.debug(
@@ -117,7 +115,7 @@ def _merge_page(
         lang=lang,
         blocks=[Block(box=line.box, lines=[line]) for block in blocks for line in block],
     )
-    text = "\n\n".join("\n".join(line.text for line in block) for block in blocks)
+    text = plain_text([line.text for line in block] for block in blocks)
     return BuiltPage(page=page, text=text)
 
 
