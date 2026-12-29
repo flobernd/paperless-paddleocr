@@ -14,6 +14,7 @@ that remain.
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 
 from paperless_paddleocr.paddle_engine.geometry import BBox, union_boxes
 from paperless_paddleocr.paddle_engine.hocr import (
@@ -46,7 +47,7 @@ def combine(passes: dict[str, BuiltPage], strategy: str) -> BuiltPage:
         return passes[_winner(per_pass_words)]
     # The passes read one image under one language setting, so any page gives both.
     page = next(iter(passes.values())).page
-    return _merge_page(per_pass_words, width=page.width, height=page.height, lang=page.lang)
+    return _merge_page(per_pass_words, page)
 
 
 def _page_words(page: Page) -> list[Word]:
@@ -93,10 +94,8 @@ def _winner(per_pass_words: dict[str, list[Word]]) -> str:
     return winner_url
 
 
-def _merge_page(
-    per_pass_words: dict[str, list[Word]], *, width: int, height: int, lang: str
-) -> BuiltPage:
-    """The page and the sidecar of the NMS merge, labelled with the language ``lang``."""
+def _merge_page(per_pass_words: dict[str, list[Word]], page: Page) -> BuiltPage:
+    """The page and the sidecar of the NMS merge, with the size and the language of ``page``."""
     flat = [w for words in per_pass_words.values() for w in words]
     merged = _nms_merge(flat)
     log.debug(
@@ -109,14 +108,11 @@ def _merge_page(
         [_line(words) for words in block]
         for block in reading_blocks(merged, bbox_of=lambda w: w.box)
     ]
-    page = Page(
-        width=width,
-        height=height,
-        lang=lang,
-        blocks=[Block(box=line.box, lines=[line]) for block in blocks for line in block],
+    merged_page = replace(
+        page, blocks=[Block(box=line.box, lines=[line]) for block in blocks for line in block]
     )
     text = plain_text([line.text for line in block] for block in blocks)
-    return BuiltPage(page=page, text=text)
+    return BuiltPage(page=merged_page, text=text)
 
 
 def _line(words: list[Word]) -> Line:
