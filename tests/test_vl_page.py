@@ -326,6 +326,15 @@ def test_combined_misread_end_of_a_line_leaves_that_line_its_text():
     ]
 
 
+def test_combined_two_short_numbers_stand_on_their_own_lines():
+    layout = _layout(_block("text", "1 11", [0, 0, 100, 100]))
+    spotting = _spotting(("1", quad(10, 10, 40, 30)), ("11", quad(10, 50, 60, 70)))
+
+    built = build_page(layout, spotting, 100, 100, "en")
+
+    assert _line_words(built) == [("1", (10, 10, 40, 30)), ("11", (10, 50, 60, 70))]
+
+
 def test_combined_line_that_holds_its_own_digit_keeps_the_box_of_the_digit():
     layout = _layout(_block("text", "7", [0, 0, 100, 100]))
     spotting = _spotting(("7", quad(10, 10, 30, 44)))

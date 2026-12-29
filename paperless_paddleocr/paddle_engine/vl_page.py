@@ -337,7 +337,9 @@ def _split(text: str, spotted: list[str]) -> list[str]:
     two word characters, since the layout answer joins a word broken at the end of a line with its
     hyphen.
     """
-    joined = "".join(spotted)
+    # In most scripts the layout text holds a space between two lines. Joined with nothing, the lines
+    # 1 and 11 read as 111, and the match takes their first two digits for the 11 of the text.
+    joined = " ".join(spotted)
     place = {
         match.a + i: match.b + i
         for match in _matches(_folded(joined), _folded(text))
@@ -346,9 +348,10 @@ def _split(text: str, spotted: list[str]) -> list[str]:
     breaks = [found.start() for found in re.finditer(r"\s+|(?<=\w-)(?=\w)", text)]
     shares: list[float] = []
     fixed = [0, len(text)]
-    for end in itertools.accumulate(map(len, spotted[:-1])):
-        before = next((place[i] + 1 for i in range(end - 1, -1, -1) if i in place), 0)
-        after = next((place[i] for i in range(end, len(joined)) if i in place), len(text))
+    for start in itertools.accumulate(len(line) + 1 for line in spotted[:-1]):
+        # The space of the join in front of the line that starts here belongs to neither line.
+        before = next((place[i] + 1 for i in range(start - 2, -1, -1) if i in place), 0)
+        after = next((place[i] for i in range(start, len(joined)) if i in place), len(text))
         if text[before:after].strip():
             shares.append((before + after) / 2)
         else:
