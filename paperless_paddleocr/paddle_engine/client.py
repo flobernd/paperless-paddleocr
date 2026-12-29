@@ -25,7 +25,7 @@ def ocr_result(
 ) -> dict[str, Any]:
     """The prunedResult of the OCR pipeline for one page image.
 
-    ``fields`` counts over the fields of the plugin, so the operator can turn on
+    ``fields`` takes precedence over the fields of the plugin, so the operator can turn on
     ``useTextlineOrientation``.
     """
     body = _body(server, image, {"returnWordBox": True, "useTextlineOrientation": False, **fields})

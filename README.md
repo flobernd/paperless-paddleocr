@@ -445,7 +445,7 @@ spotting value, and logs a warning that names the variable and the field. The se
 know and reports no error, so the warning is the one trace of a misspelled field.
 
 The plugin sends `useTextlineOrientation` as false to an `ocr` server where the OCR value does not name it, whatever the
-pipeline file of the server says. The OCR value `{"useTextlineOrientation": true}` counts over that default.
+pipeline file of the server says. The OCR value `{"useTextlineOrientation": true}` takes precedence over that default.
 
 Default: empty, which adds no field.
 
