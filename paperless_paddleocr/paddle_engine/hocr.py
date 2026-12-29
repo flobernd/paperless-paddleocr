@@ -17,7 +17,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 from paperless_paddleocr.paddle_engine.geometry import BBox, estimate_word_boxes
-from paperless_paddleocr.paddle_engine.layout import fit_hocr_baseline, reading_blocks
+from paperless_paddleocr.paddle_engine.layout import fit_baseline, reading_blocks
 
 _XML_INVALID_RE = re.compile(r"[^\x09\x0a\x0d\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
 
@@ -111,8 +111,14 @@ def _runs_from_the_right(text: str) -> bool:
 
 
 def words_baseline(words: Sequence[Word], box: BBox) -> tuple[float, float]:
-    """The line fitted to the bottom centres of the word boxes, in the form of ``Line.baseline``."""
-    return fit_hocr_baseline([((w.box[0] + w.box[2]) / 2.0, float(w.box[3])) for w in words], box)
+    """The line fitted to the bottom centres of the word boxes, in the form of ``Line.baseline``.
+
+    No words give a flat baseline on the box bottom.
+    """
+    if not words:
+        return 0.0, 0.0
+    slope, intercept = fit_baseline([((w.box[0] + w.box[2]) / 2, w.box[3]) for w in words])
+    return slope, slope * box[0] + intercept - box[3]
 
 
 def clean_text(text: str) -> str:

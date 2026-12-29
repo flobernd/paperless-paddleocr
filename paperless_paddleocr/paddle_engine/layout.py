@@ -45,37 +45,14 @@ def fit_baseline(points: Sequence[tuple[float, float]]) -> tuple[float, float]:
     """Ordinary-least-squares fit of ``y = slope * x + intercept``.
 
     Minimises vertical residuals, which gives the maximum-likelihood baseline
-    under Gaussian box noise. Degenerate input (fewer than two points, or every
-    point sharing one x) returns a flat line through the mean y.
+    under Gaussian box noise. One point, and points that share one x, give
+    the flat line through the mean y.
     """
-    n = len(points)
-    if n == 0:
-        return 0.0, 0.0
-    sx = sum(x for x, _ in points)
-    sy = sum(y for _, y in points)
-    if n == 1:
-        return 0.0, float(sy)
-    sxx = sum(x * x for x, _ in points)
-    sxy = sum(x * y for x, y in points)
-    denom = n * sxx - sx * sx
-    if denom == 0:
-        return 0.0, sy / n
-    slope = (n * sxy - sx * sy) / denom
-    intercept = (sy - slope * sx) / n
-    return slope, intercept
-
-
-def fit_hocr_baseline(points: Sequence[tuple[float, float]], box: BBox) -> tuple[float, float]:
-    """Fit ``points`` and express the baseline relative to ``box`` as hOCR does.
-
-    Returns ``(slope, constant)`` where ``constant`` is the fitted y at the
-    box's left edge, measured up from the box bottom. No points gives a flat
-    baseline on the box bottom.
-    """
-    if not points:
-        return 0.0, 0.0
-    slope, intercept = fit_baseline(points)
-    return slope, slope * box[0] + intercept - box[3]
+    xs, ys = zip(*points, strict=True)
+    try:
+        return statistics.linear_regression(xs, ys)
+    except statistics.StatisticsError:
+        return 0.0, statistics.fmean(ys)
 
 
 @dataclass(frozen=True)

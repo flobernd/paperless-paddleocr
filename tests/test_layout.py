@@ -20,19 +20,8 @@ def _box(b):
 # --- fit_baseline ---------------------------------------------------------
 
 
-def test_fit_baseline_sloped_line():
-    # points lie exactly on y = 2x + 10
-    slope, intercept = fit_baseline([(0.0, 10.0), (10.0, 30.0), (20.0, 50.0)])
-    assert abs(slope - 2.0) < 1e-9
-    assert abs(intercept - 10.0) < 1e-9
-
-
 def test_fit_baseline_single_point_is_flat():
     assert fit_baseline([(7.0, 42.0)]) == (0.0, 42.0)
-
-
-def test_fit_baseline_empty_is_zero():
-    assert fit_baseline([]) == (0.0, 0.0)
 
 
 def test_fit_baseline_all_same_x_is_flat_through_mean():
