@@ -53,20 +53,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Locate paperless Python
-        id: py
-        run: |
-          if [ -x /usr/src/paperless/.venv/bin/python ]; then
-            echo "bin=/usr/src/paperless/.venv/bin/python" >> "$GITHUB_OUTPUT"
-          else
-            echo "bin=$(command -v python3)" >> "$GITHUB_OUTPUT"
-          fi
-
       # Section B of the README installs the plugin through setup.sh, and no
       # other check runs the script.
       - name: Install the plugin through the bootstrap script
         run: |
-          "${{ steps.py.outputs.bin }}" -m pip wheel --no-deps --wheel-dir paperless-paddleocr .
+          python3 -m pip wheel --no-deps --wheel-dir paperless-paddleocr .
           bash setup.sh
 
       # The smoke test constructs the parser, and OcrConfig() reads the
@@ -76,11 +67,11 @@ jobs:
           PYTHONPATH: /usr/src/paperless/src
         run: |
           mkdir -p "$PAPERLESS_DATA_DIR"
-          "${{ steps.py.outputs.bin }}" /usr/src/paperless/src/manage.py migrate --noinput
+          python3 /usr/src/paperless/src/manage.py migrate --noinput
 
       - name: Run smoke test
         env:
           PAPERLESS_OCR_LANGUAGE: eng
           PYTHONPATH: /usr/src/paperless/src
         run: |
-          "${{ steps.py.outputs.bin }}" tests/smoke_paperless.py
+          python3 tests/smoke_paperless.py

@@ -11,9 +11,9 @@
 # The image runs every file at the top of that directory with bash and skips
 # directories, so the artifact goes into the subdirectory.
 #
-# This script installs the plugin into the interpreter that runs paperless.
-# The paperless-ngx image holds the dependencies of the plugin, so pip adds
-# the plugin alone.
+# This script installs the plugin into python3, the interpreter that runs
+# paperless. The paperless-ngx image holds the dependencies of the plugin, so
+# pip adds the plugin alone.
 #
 # A pre-built artifact is REQUIRED in the subdirectory - paperless-paddleocr
 # is not published to PyPI. The script supports both shapes:
@@ -46,16 +46,13 @@ for dir in "${ARTIFACT_DIR}" "${SCRIPT_DIR}"; do
 done
 shopt -u nullglob
 
-# shellcheck disable=SC2015 # echo does not fail, so command -v runs only without the venv
-PY=$([ -x /usr/src/paperless/.venv/bin/python ] && echo /usr/src/paperless/.venv/bin/python || command -v python3)
-
 PACKAGE_NAME="paperless-paddleocr"
 
-if "${PY}" -m pip show "${PACKAGE_NAME}" >/dev/null 2>&1; then
+if python3 -m pip show "${PACKAGE_NAME}" >/dev/null 2>&1; then
     echo "${PACKAGE_NAME} already installed - skipping pip install"
 elif [ ${#ARTIFACTS[@]} -gt 0 ]; then
     echo "=== Installing ${PACKAGE_NAME} from ${ARTIFACTS[0]} ==="
-    "${PY}" -m pip install --no-cache-dir "${ARTIFACTS[0]}"
+    python3 -m pip install --no-cache-dir "${ARTIFACTS[0]}"
 else
     echo "ERROR: no paperless-paddleocr artifact found." >&2
     echo "       Put paperless-paddleocr.tar.gz or paperless_paddleocr-*.whl into ${ARTIFACT_DIR}/." >&2

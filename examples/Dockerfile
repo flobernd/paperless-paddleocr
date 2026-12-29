@@ -25,9 +25,8 @@ RUN pip install --no-cache-dir build \
 # --- Stage 2: install the plugin onto paperless-ngx -----------------------
 FROM ghcr.io/paperless-ngx/paperless-ngx:${PAPERLESS_TAG}
 
-# The plugin goes into the interpreter that runs paperless. The image holds
-# the dependencies of the plugin, so pip adds the plugin alone.
+# The plugin goes into python3, the interpreter that runs paperless. The
+# image holds the dependencies of the plugin, so pip adds the plugin alone.
 COPY --from=plugin /dist/*.whl /tmp/plugin/
-RUN PY=$([ -x /usr/src/paperless/.venv/bin/python ] && echo /usr/src/paperless/.venv/bin/python || command -v python3) \
- && "$PY" -m pip install --no-cache-dir /tmp/plugin/*.whl \
+RUN python3 -m pip install --no-cache-dir /tmp/plugin/*.whl \
  && rm -rf /tmp/plugin
