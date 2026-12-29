@@ -75,10 +75,10 @@ def test_group_into_lines_word_with_no_overlap_starts_its_own_row():
 
 def test_skewed_line_reads_after_a_short_line_sitting_above_it():
     # A gently sloped line in a right-hand column plus a short word fully
-    # above it. The sloped row's baseline extrapolated to x=0 (about 98) is
+    # above it. The sloped row's baseline extrapolated to x=0 (about 106) is
     # smaller than the short row's local baseline (110), so an order by the
     # intercept reads the sloped line first even though it sits below.
-    line_a = [(1550, 110, 1650, 130), (1950, 118, 2050, 138), (2350, 126, 2450, 146)]
+    line_a = [(1550, 110, 1650, 130), (1950, 116, 2050, 136), (2350, 122, 2450, 142)]
     word_b = (1550, 90, 1650, 110)
     lines = group_into_lines([*line_a, word_b], bbox_of=_box)
     flat = [w for line in lines for w in line]
