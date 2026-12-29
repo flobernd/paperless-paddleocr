@@ -159,6 +159,7 @@ def check_parser_contract() -> None:
             "PAPERLESS_PADDLEOCR_LAYOUT_MAX_NEW_TOKENS": "6000",
             "PAPERLESS_PADDLEOCR_MARKDOWN_IGNORE_LABELS": "header, footer",
             "PAPERLESS_PADDLEOCR_MULTI_LANG_STRATEGY": "merge",
+            "PAPERLESS_PADDLEOCR_SCORE": "20",
             "PAPERLESS_PADDLEOCR_SERVERS": servers,
             "PAPERLESS_PADDLEOCR_SPOTTING_MAX_NEW_TOKENS": "12000",
             "PAPERLESS_PADDLEOCR_TIMEOUT": "30",
@@ -166,6 +167,7 @@ def check_parser_contract() -> None:
         }
         with mock.patch.dict(os.environ, environment):
             args = build()
+            score = PaperlessPaddleParser.score("application/pdf", "doc.pdf")
         _expect(args, "plugins", [module])
         _expect(args, "paddle_content_format", "markdown")
         _expect(args, "paddle_layout_max_new_tokens", 6000)
@@ -180,6 +182,9 @@ def check_parser_contract() -> None:
         if "smoke-secret" in str(args):
             _fail("the ocrmypdf arguments carry the value of PAPERLESS_PADDLEOCR_AUTH_HEADER")
         _ok("builder adds the plugin and the options from the environment, not the header")
+        if score != 20:
+            _fail(f"score() = {score!r}, expected the 20 of PAPERLESS_PADDLEOCR_SCORE")
+        _ok("score() returns the value of PAPERLESS_PADDLEOCR_SCORE")
 
         # OcrConfig reads settings.OCR_USER_ARGS, which paperless fills from
         # PAPERLESS_OCR_USER_ARGS once at import, so the environment cannot
