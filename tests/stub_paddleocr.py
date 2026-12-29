@@ -43,6 +43,25 @@ def ocr_answer(pruned: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def quad(x0: int, y0: int, x1: int, y1: int) -> list[list[int]]:
+    """The polygon of this box in an answer: its corners from the top left one on, clockwise."""
+    return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+
+
+def pruned_page(*words: tuple[str, tuple[int, int, int, int], float]) -> dict[str, Any]:
+    """The prunedResult of the OCR pipeline with one line of one token for each word.
+
+    A word is its text, its box and its score.
+    """
+    return {
+        "rec_texts": [text for text, _, _ in words],
+        "rec_scores": [score for _, _, score in words],
+        "rec_polys": [quad(*box) for _, box, _ in words],
+        "text_word": [[text] for text, _, _ in words],
+        "text_word_boxes": [[list(box)] for _, box, _ in words],
+    }
+
+
 def vl_answer(pruned: dict[str, Any], markdown: str = "") -> dict[str, Any]:
     """An answer object of PaddleOCR-VL with errorCode 0 around this prunedResult and markdown text."""
     return {
