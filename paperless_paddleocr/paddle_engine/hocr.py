@@ -233,8 +233,6 @@ def order_page(page: Page) -> str:
     spaces). The hOCR is reordered too so the text layer and the sidecar
     agree on reading order.
     """
-    if not page.blocks:
-        return ""
     grouped = reading_blocks(page.blocks, bbox_of=lambda b: b.box)
     ordered = [blk for group in grouped for row in group for blk in row]
     page.blocks = ordered

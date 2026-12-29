@@ -55,7 +55,7 @@ def estimate_word_boxes(words: Sequence[str], box: BBox) -> list[BBox]:
     invisible text layer still needs *a* position per word, so the line box
     width is divided up:
 
-    * A word's weight is ``max(1, len(word))``.
+    * The weight of a word is its length.
     * Each inter-word gap weighs ``0.5``, since a space is narrower than a glyph.
     * Each width is proportional to its weight over the total.
 
@@ -65,14 +65,9 @@ def estimate_word_boxes(words: Sequence[str], box: BBox) -> list[BBox]:
     ``box``. A single word fills the whole box, and empty input returns ``[]``.
     Rough by design: it backs the invisible layer, not layout analysis.
     """
-    if not words:
-        return []
     x0, y0, x1, y1 = box
-    if len(words) == 1:
-        return [(x0, y0, x1, y1)]
-
     line_width = x1 - x0
-    weights = [max(1, len(w)) for w in words]
+    weights = [len(w) for w in words]
     total = sum(weights) + _GAP_WEIGHT * (len(words) - 1)
 
     boxes: list[BBox] = []

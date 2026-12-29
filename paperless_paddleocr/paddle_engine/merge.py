@@ -174,7 +174,7 @@ def _nms_merge(words: list[Word]) -> list[Word]:
         words, key=lambda w: (_alnum_count(w.text) > 0, w.confidence), reverse=True
     ):
         _x0, y0, _x1, y1 = candidate.box
-        touched = range(min(y0, y1) // _NMS_BAND_PX, max(y0, y1) // _NMS_BAND_PX + 1)
+        touched = range(y0 // _NMS_BAND_PX, y1 // _NMS_BAND_PX + 1)
         if any(
             _iou(candidate.box, k.box) >= _NMS_IOU_THRESHOLD
             for b in touched
