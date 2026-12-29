@@ -208,8 +208,8 @@ def check_options(options: Any) -> None:
                 f"Valid choices: {list(option.choices)}."
             )
         # The parser passes the value of PAPERLESS_OCR_USER_ARGS with its JSON type,
-        # and the reader of the option would fail a JSON array with an AttributeError
-        # that names no setting.
+        # and the reader of the option would fail a JSON array or a JSON object with
+        # an error that names no setting.
         if isinstance(option.default, str) and not isinstance(value, str):
             raise ValueError(
                 f"{option.label} holds a {type(value).__name__}. "
