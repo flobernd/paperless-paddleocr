@@ -56,27 +56,33 @@ _CUT_REACH = 16
 _IMAGE_LINK = re.compile(r"!\[[^\]]*\]\(imgs/[^)]*\)\n*")
 
 
-def layout_page(result: dict[str, Any], width: int, height: int, lang: str) -> BuiltPage:
-    """The page of a layout answer: blocks in list order, estimated lines, its plain text and markdown."""
-    return _blocks_page(result, [], width, height, lang)
+def build_page(
+    layout: dict[str, Any] | None,
+    spotting: dict[str, Any] | None,
+    width: int,
+    height: int,
+    lang: str,
+) -> BuiltPage:
+    """The page of one pass, where None stands for the answer of a request that the mode leaves out.
 
-
-def spotting_page(result: dict[str, Any], width: int, height: int, lang: str) -> BuiltPage:
-    """The page of a spotting answer: one line for each item, ordered by order_page, without markdown."""
+    With a layout answer, the page holds its blocks in list order, each with the spotted lines
+    that lie in it, and the plain text and the markdown are those of the layout answer. A
+    spotting answer alone gives one line for each item, ordered by order_page, and no markdown.
+    """
+    if layout is not None:
+        return _blocks_page(layout, _spotting_lines(spotting), width, height, lang)
     page = Page(width=width, height=height, lang=lang, ocr_system=_OCR_SYSTEM)
-    page.blocks = [Block(box=line.box, lines=[line]) for line in _spotting_lines(result)]
+    page.blocks = [Block(box=line.box, lines=[line]) for line in _spotting_lines(spotting)]
     return BuiltPage(page=page, text=order_page(page))
 
 
-def combined_page(
-    layout: dict[str, Any], spotting: dict[str, Any], width: int, height: int, lang: str
-) -> BuiltPage:
-    """The spotting lines in the blocks of the layout answer, with its plain text and markdown."""
-    return _blocks_page(layout, _spotting_lines(spotting), width, height, lang)
+def _spotting_lines(result: dict[str, Any] | None) -> list[Line]:
+    """A line for each item of a spotting answer with more than white space, at its polygon.
 
-
-def _spotting_lines(result: dict[str, Any]) -> list[Line]:
-    """A line for each item of a spotting answer with more than white space, at its polygon."""
+    None stands for a mode without a spotting request and gives no line.
+    """
+    if result is None:
+        return []
     pruned = result["prunedResult"]
     # The server empties the items of a page image of one colour, such as an empty page of a
     # PDF, and its JSON writer then leaves the field out.

@@ -41,26 +41,19 @@ def _page_of(
     timeout = getattr(options, "paddle_timeout", DEFAULT_TIMEOUT_SECONDS)
     if server.kind == "ocr":
         return ocr_page.build_page(client.ocr_result(server, image, timeout), width, height, lang)
-    layout_tokens = getattr(options, "paddle_layout_max_new_tokens", DEFAULT_LAYOUT_MAX_NEW_TOKENS)
-    spotting_tokens = getattr(
-        options, "paddle_spotting_max_new_tokens", DEFAULT_SPOTTING_MAX_NEW_TOKENS
-    )
-    labels = getattr(options, "paddle_markdown_ignore_labels", "").split(",")
-    ignore_labels = [label.strip() for label in labels if label.strip()]
     mode = getattr(options, "paddle_vl_mode", DEFAULT_VL_MODE)
-    if mode == "layout":
+    layout = spotting = None
+    if mode != "spotting":
+        tokens = getattr(options, "paddle_layout_max_new_tokens", DEFAULT_LAYOUT_MAX_NEW_TOKENS)
+        labels = getattr(options, "paddle_markdown_ignore_labels", "").split(",")
+        ignore_labels = [label.strip() for label in labels if label.strip()]
         layout = client.layout_result(
-            server, image, timeout, max_new_tokens=layout_tokens, ignore_labels=ignore_labels
+            server, image, timeout, max_new_tokens=tokens, ignore_labels=ignore_labels
         )
-        return vl_page.layout_page(layout, width, height, lang)
-    if mode == "spotting":
-        spotting = client.spotting_result(server, image, timeout, max_new_tokens=spotting_tokens)
-        return vl_page.spotting_page(spotting, width, height, lang)
-    layout = client.layout_result(
-        server, image, timeout, max_new_tokens=layout_tokens, ignore_labels=ignore_labels
-    )
-    spotting = client.spotting_result(server, image, timeout, max_new_tokens=spotting_tokens)
-    return vl_page.combined_page(layout, spotting, width, height, lang)
+    if mode != "layout":
+        tokens = getattr(options, "paddle_spotting_max_new_tokens", DEFAULT_SPOTTING_MAX_NEW_TOKENS)
+        spotting = client.spotting_result(server, image, timeout, max_new_tokens=tokens)
+    return vl_page.build_page(layout, spotting, width, height, lang)
 
 
 def _combined_page(

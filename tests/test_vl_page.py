@@ -1,4 +1,4 @@
-"""The builders turn layoutParsingResults[0] of PaddleOCR-VL answers into a page with its plain
+"""build_page turns layoutParsingResults[0] of PaddleOCR-VL answers into a page with its plain
 text and, from a layout answer, its markdown.
 """
 
@@ -12,7 +12,7 @@ import pytest
 from stub_paddleocr import fixture_answer
 
 from paperless_paddleocr.paddle_engine.hocr import BuiltPage
-from paperless_paddleocr.paddle_engine.vl_page import combined_page, layout_page, spotting_page
+from paperless_paddleocr.paddle_engine.vl_page import build_page
 
 _SENTENCE = "one two three four five six seven eight"
 
@@ -48,7 +48,7 @@ def _block_texts(built: BuiltPage) -> list[str]:
 def test_paragraph_block_fills_the_lines_its_shape_gives():
     result = _layout(_block("text", _SENTENCE, [0, 0, 100, 120]))
 
-    built = layout_page(result, 200, 200, "en")
+    built = build_page(result, None, 200, 200, "en")
 
     [block] = built.page.blocks
     assert [(line.text, line.box) for line in block.lines] == [
@@ -70,7 +70,7 @@ def test_table_block_gives_one_line_for_each_row():
         "Q4 11 1,302.10 2,975.40",
     ]
 
-    built = layout_page(result, 1654, 2339, "en")
+    built = build_page(result, None, 1654, 2339, "en")
 
     assert "\n".join(rows) in built.text.split("\n\n")
     [table] = [block for block in built.page.blocks if block.box == (147, 686, 1472, 1011)]
@@ -83,7 +83,7 @@ def test_table_block_without_a_cell_reads_its_content_as_text():
         _block("table", _SENTENCE, [0, 40, 100, 160]),
     )
 
-    built = layout_page(result, 200, 200, "en")
+    built = build_page(result, None, 200, 200, "en")
 
     assert [line.text for block in built.page.blocks for line in block.lines] == [
         "one two",
@@ -100,7 +100,7 @@ def test_blank_block_gives_no_text_and_no_block():
         _block("text", "Caption", [10, 160, 90, 180]),
     )
 
-    built = layout_page(result, 200, 200, "en")
+    built = build_page(result, None, 200, 200, "en")
 
     assert [[line.text for line in block.lines] for block in built.page.blocks] == [["Caption"]]
     assert built.text == "Caption"
@@ -109,7 +109,7 @@ def test_blank_block_gives_no_text_and_no_block():
 def test_markdown_leaves_out_the_image_link():
     result = _layout(markdown="# Title\n\nBody text.\n\n![](imgs/a.jpg)\n\nEnd.")
 
-    built = layout_page(result, 200, 200, "en")
+    built = build_page(result, None, 200, 200, "en")
 
     assert built.markdown == "# Title\n\nBody text.\n\nEnd."
 
@@ -119,7 +119,7 @@ def test_spotting_item_gives_one_line_of_its_words():
         ("Paperless servat omnia documenta", [[100, 202], [500, 200], [502, 240], [100, 242]])
     )
 
-    built = spotting_page(result, 1000, 1000, "en")
+    built = build_page(None, result, 1000, 1000, "en")
 
     [block] = built.page.blocks
     [line] = block.lines
@@ -138,7 +138,7 @@ def test_spotting_item_listed_before_a_higher_one_reads_after_it():
         ("Upper line", [[100, 100], [600, 100], [600, 140], [100, 140]]),
     )
 
-    built = spotting_page(result, 1000, 1000, "en")
+    built = build_page(None, result, 1000, 1000, "en")
 
     assert built.text == "Upper line\nLower line"
 
@@ -146,7 +146,7 @@ def test_spotting_item_listed_before_a_higher_one_reads_after_it():
 def test_spotting_table_reads_its_cells_row_by_row():
     result = fixture_answer("spotting")["result"]["layoutParsingResults"][0]
 
-    built = spotting_page(result, 1654, 2339, "en")
+    built = build_page(None, result, 1654, 2339, "en")
 
     assert built.text.splitlines() == [
         "Annual service report 2026",
@@ -185,7 +185,7 @@ def test_spotting_table_reads_its_cells_row_by_row():
 def test_spotting_answer_without_spotting_res_has_no_line():
     result = {"prunedResult": {"parsing_res_list": []}}
 
-    built = spotting_page(result, 1000, 1000, "en")
+    built = build_page(None, result, 1000, 1000, "en")
 
     assert built.page.blocks == []
     assert built.text == ""
@@ -198,7 +198,7 @@ def test_combined_block_without_a_line_takes_estimated_lines():
     )
     spotting = _spotting(("Upper line", [[110, 105], [590, 105], [590, 135], [110, 135]]))
 
-    built = combined_page(layout, spotting, 1000, 1000, "en")
+    built = build_page(layout, spotting, 1000, 1000, "en")
 
     assert [
         (block.box, [(line.text, line.box) for line in block.lines]) for block in built.page.blocks
@@ -215,7 +215,7 @@ def test_combined_line_in_no_block_comes_last_and_stays_out_of_the_text():
         ("Stray line", [[100, 800], [600, 800], [600, 840], [100, 840]]),
     )
 
-    built = combined_page(layout, spotting, 1000, 1000, "en")
+    built = build_page(layout, spotting, 1000, 1000, "en")
 
     assert [line.text for block in built.page.blocks for line in block.lines] == [
         "Upper line",
@@ -228,7 +228,7 @@ def test_combined_table_block_reads_its_cells_row_by_row():
     layout = fixture_answer("layout")["result"]["layoutParsingResults"][0]
     spotting = fixture_answer("spotting")["result"]["layoutParsingResults"][0]
 
-    built = combined_page(layout, spotting, 1654, 2339, "en")
+    built = build_page(layout, spotting, 1654, 2339, "en")
 
     [table] = [block for block in built.page.blocks if block.box == (147, 686, 1472, 1011)]
     assert [line.text for line in table.lines] == [
@@ -260,7 +260,7 @@ def test_merged_groups_of_the_saved_answer_spread_over_their_boxes():
     blocks = json.loads(fixture.read_text(encoding="utf-8"))
     result = _layout(*blocks)
 
-    built = layout_page(result, 1524, 1368, "en")
+    built = build_page(result, None, 1524, 1368, "en")
 
     assert [
         [(len(line.text), line.box) for line in block.lines] for block in built.page.blocks
@@ -280,7 +280,7 @@ def test_merged_text_with_spaces_keeps_its_words_whole():
         _block("text", "", [200, 0, 300, 120], 0),
     )
 
-    built = layout_page(result, 400, 200, "en")
+    built = build_page(result, None, 400, 200, "en")
 
     assert _block_texts(built) == ["one two three four", "five six seven eight"]
     assert built.text == _SENTENCE
@@ -293,7 +293,7 @@ def test_merged_group_of_three_boxes_puts_each_border_at_the_share_up_to_it():
         _block("text", "", [0, 140, 400, 200], 0),
     )
 
-    built = layout_page(result, 400, 200, "en")
+    built = build_page(result, None, 400, 200, "en")
 
     assert _block_texts(built) == ["one two", "three four", "five six seven eight"]
 
@@ -304,7 +304,7 @@ def test_merged_text_far_from_a_break_is_cut_at_the_share():
         _block("text", "", [200, 0, 300, 120], 0),
     )
 
-    built = layout_page(result, 400, 200, "en")
+    built = build_page(result, None, 400, 200, "en")
 
     assert [[len(line.text) for line in block.lines] for block in built.page.blocks] == [
         [50],
@@ -333,7 +333,7 @@ def test_merged_text_far_from_a_break_is_cut_at_the_share():
     ],
 )
 def test_blank_block_outside_the_group_takes_no_text(first, second):
-    built = layout_page(_layout(first, second), 400, 200, "en")
+    built = build_page(_layout(first, second), None, 400, 200, "en")
 
     assert _block_texts(built) == [_SENTENCE]
 
@@ -345,7 +345,7 @@ def test_combined_group_with_a_spotted_line_keeps_the_whole_text_in_the_first_bo
     )
     spotting = _spotting(("five six seven eight", [[210, 40], [290, 40], [290, 80], [210, 80]]))
 
-    built = combined_page(layout, spotting, 400, 200, "en")
+    built = build_page(layout, spotting, 400, 200, "en")
 
     first, second = built.page.blocks
     assert " ".join(line.text for line in first.lines) == _SENTENCE
