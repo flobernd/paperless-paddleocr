@@ -309,6 +309,25 @@ def test_combined_misread_end_of_a_short_line_puts_no_text_on_two_lines():
     ]
 
 
+def test_combined_misread_end_of_a_line_leaves_the_next_line_its_text():
+    # The one break of the text is the end of the second line, which the match fixes, and it lies
+    # in reach of the border that the misread character leaves open.
+    layout = _layout(_block("text", "天地玄黃宇宙洪荒 日月盈昃", [0, 0, 200, 150]))
+    spotting = _spotting(
+        ("天地口", quad(10, 0, 190, 40)),
+        ("黃宇宙洪荒", quad(10, 50, 190, 90)),
+        ("日月盈昃", quad(10, 100, 190, 140)),
+    )
+
+    built = build_page(layout, spotting, 200, 150, "ch")
+
+    assert _line_words(built) == [
+        ("天地", (10, 0, 190, 40)),
+        ("玄黃宇宙洪荒", (10, 50, 190, 90)),
+        ("日月盈昃", (10, 100, 190, 140)),
+    ]
+
+
 def test_combined_line_that_holds_its_own_digit_keeps_the_box_of_the_digit():
     layout = _layout(_block("text", "7", [0, 0, 100, 100]))
     spotting = _spotting(("7", quad(10, 10, 30, 44)))

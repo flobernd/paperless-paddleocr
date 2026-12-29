@@ -327,9 +327,9 @@ def _split(text: str, spotted: list[str]) -> list[str]:
     The parts hold the whole text once, in its order. The match fixes the border between two
     parts where the last matched character of the text before it and the first one behind it are
     neighbours or have white space alone between them. Each other border lies halfway between
-    those two characters and moves to the nearest break within _CUT_REACH characters, but not
-    past a fixed border. A break is a run of white space or the place behind a hyphen between two
-    word characters, since the layout answer joins a word broken at the end of a line with its
+    those two characters and moves to the nearest break within _CUT_REACH characters, but not to a
+    fixed border or past one. A break is a run of white space or the place behind a hyphen between
+    two word characters, since the layout answer joins a word broken at the end of a line with its
     hyphen.
     """
     joined = "".join(spotted)
@@ -358,7 +358,8 @@ def _split(text: str, spotted: list[str]) -> list[str]:
     for share in shares:
         low = max(border for border in fixed if border <= share)
         high = min(border for border in fixed if border >= share)
-        borders.append(_border(share, [offset for offset in breaks if low <= offset <= high]))
+        # On the fixed border itself, an open one would leave the line between them without text.
+        borders.append(_border(share, [offset for offset in breaks if low < offset < high]))
     borders.append(len(text))
     return [text[begin:end].strip() for begin, end in itertools.pairwise(borders)]
 
