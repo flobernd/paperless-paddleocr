@@ -19,10 +19,11 @@ The public functions are generic over the caller's item type through
 from __future__ import annotations
 
 import statistics
+from collections import defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from functools import cache
-from itertools import combinations, pairwise
+from itertools import combinations
 from typing import Any
 
 from paperless_paddleocr.paddle_engine.geometry import BBox
@@ -337,7 +338,8 @@ def _clear_parts(
 ) -> list[tuple[float, float]]:
     """The parts of the range from ``lo`` to ``hi`` into which no run reaches.
 
-    Each part is at least ``min_width`` wide, and the parts come from left to right.
+    ``runs`` stand in the order of their left edges. Each part is at least ``min_width`` wide,
+    and the parts come from left to right.
     """
     parts: list[tuple[float, float]] = []
     cursor = lo
@@ -352,24 +354,6 @@ def _clear_parts(
     if hi - cursor >= min_width:
         parts.append((cursor, hi))
     return parts
-
-
-def _cross_gaps(
-    upper: list[tuple[float, float]], lower: list[tuple[float, float]], min_width: float
-) -> list[tuple[float, float]]:
-    """The gaps that the runs of two rows leave clear.
-
-    Each gap is at least ``min_width`` wide, and the gaps come from left to right.
-    """
-    clusters: list[tuple[float, float]] = []
-    for x0, x1 in sorted(upper + lower):
-        if clusters and x0 < clusters[-1][1]:
-            clusters[-1] = (clusters[-1][0], max(clusters[-1][1], x1))
-        else:
-            clusters.append((x0, x1))
-    return [
-        (left[1], right[0]) for left, right in pairwise(clusters) if right[0] - left[1] >= min_width
-    ]
 
 
 def _strips(
@@ -388,36 +372,32 @@ def _strips(
     min_width = max(MIN_GUTTER_PX, MIN_GAP_RATIO * line_height)
     runs = [_runs(row, MIN_GAP_RATIO) for row in rows]
     strips: set[tuple[int, int, float, float]] = set()
-    for top, row_runs in enumerate(runs):
-        starts = {
-            (left[1], right[0])
-            for left, right in pairwise(row_runs)
-            if right[0] - left[1] >= min_width
-        }
+    # Each range that the rows above leave clear, with the rows in which its strips start. A range
+    # runs down the same rows whichever row it starts in, so its strips go down together.
+    clear: dict[tuple[float, float], set[int]] = {}
+    for k, row_runs in enumerate(runs):
+        apart = k > 0 and tops[k] - bottoms[k - 1] >= STRIP_BREAK_RATIO * line_height
+        below: defaultdict[tuple[float, float], set[int]] = defaultdict(set)
+        for (lo, hi), starts in clear.items():
+            parts = [] if apart else _clear_parts(row_runs, lo, hi, min_width)
+            # The rows above start their text on the right at hi and are no evidence at an
+            # edge further left, so the strip as it stood is a strip of its own.
+            if not parts or any(
+                hi - part_hi > EDGE_TOLERANCE * line_height for _, part_hi in parts
+            ):
+                strips.update((top, k, lo, hi) for top in starts)
+            for part in parts:
+                below[part] |= starts
         # The lines of two offset columns, and a tall heading and the lines beside it, fall
         # into rows that overlap, so their gutter starts at the upper one of two such rows.
-        for other in overlapping[top]:
-            if other > top:
-                starts |= set(_cross_gaps(row_runs, runs[other], min_width))
-        pending = [(top + 1, lo, hi) for lo, hi in starts]
-        queued: set[tuple[int, float, float]] = set()
-        while pending:
-            k, lo, hi = pending.pop()
-            while k < len(rows) and tops[k] - bottoms[k - 1] < STRIP_BREAK_RATIO * line_height:
-                parts = _clear_parts(runs[k], lo, hi, min_width)
-                if not parts:
-                    break
-                for part in parts[1:]:
-                    if (k + 1, *part) not in queued:
-                        queued.add((k + 1, *part))
-                        pending.append((k + 1, *part))
-                # The rows above start their text on the right at hi and are no evidence at an
-                # edge further left, so the strip as it stood is a strip of its own.
-                if any(hi - part_hi > EDGE_TOLERANCE * line_height for _, part_hi in parts):
-                    strips.add((top, k, lo, hi))
-                lo, hi = parts[0]
-                k += 1
-            strips.add((top, k, lo, hi))
+        for other in [k, *(o for o in overlapping[k] if o > k)]:
+            both = sorted(row_runs + runs[other])
+            # A gap ends at the left edge of a run, so no gap lies behind the last one.
+            for gap in _clear_parts(both, both[0][0], both[-1][0], min_width):
+                below[gap].add(k)
+        clear = below
+    for (lo, hi), starts in clear.items():
+        strips.update((top, len(rows), lo, hi) for top in starts)
     return strips
 
 
