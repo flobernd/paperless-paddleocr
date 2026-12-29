@@ -48,19 +48,19 @@ def _opts(**extra) -> types.SimpleNamespace:
 
 @pytest.fixture
 def generate(make_stub, run_engine):
-    """Run the engine on a 200x100 page with one ocr stub for each answer of ``passes``.
+    """Run the engine on a page of ``size`` pixels with one ocr stub for each answer of ``passes``.
 
     The call returns the path of the hOCR, the text of the sidecar and the stubs.
     """
 
-    def run(strategy, passes):
+    def run(strategy, passes, size=(200, 100)):
         stubs = []
         for pruned in passes:
             server = make_stub()
             server.answers["ocr"] = ocr_answer(pruned)
             stubs.append(server)
         servers = ",".join(server.url("/v2/models/ocr/infer") for server in stubs)
-        out_hocr, sidecar = run_engine(servers, (200, 100), paddle_multi_lang_strategy=strategy)
+        out_hocr, sidecar = run_engine(servers, size, paddle_multi_lang_strategy=strategy)
         return out_hocr, sidecar, stubs
 
     return run
@@ -125,6 +125,24 @@ def test_merge_drops_a_word_from_half_of_the_joint_area_on(generate):
     ]
     out_hocr, _, _ = generate("merge", passes)
     assert sorted(_hocr_words(out_hocr)) == ["apart", "beside", "stronger"]
+
+
+def test_merge_stores_the_text_of_two_columns_column_by_column(generate):
+    passes = [
+        pruned_page(
+            ("left1", (0, 0, 70, 20), 0.9),
+            ("more", (80, 0, 160, 20), 0.9),
+            ("left2", (0, 30, 160, 50), 0.9),
+            ("left3", (0, 60, 160, 80), 0.9),
+        ),
+        pruned_page(
+            ("right1", (280, 0, 440, 20), 0.9),
+            ("right2", (280, 30, 440, 50), 0.9),
+            ("right3", (280, 60, 440, 80), 0.9),
+        ),
+    ]
+    _, sidecar, _ = generate("merge", passes, (440, 100))
+    assert sidecar == "left1 more\nleft2\nleft3\n\nright1\nright2\nright3\n"
 
 
 def test_merge_leaves_out_a_word_that_is_empty_after_cleaning(generate):
