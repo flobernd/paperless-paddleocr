@@ -269,27 +269,30 @@ def _place_rows(printed: list[list[str]], table: list[list[str]]) -> list[tuple[
     wrapped row would otherwise stay on a row above that holds its text. Where the three counts are
     equal, a printed row stays on the table row of the one above it.
     """
-    # best[t] holds the printed rows behind the current one on the table rows from t on: their
-    # shared characters, the count of their table rows and their places.
-    best: list[tuple[int, int, list[tuple[int, _Cells]]]] = [(0, 0, [])] * (len(table) + 1)
-    for lines in reversed(printed):
-        behind, best = best, []
-        for t in reversed(range(len(table))):
-            shared, cells = _place_lines(lines, table[t])
-            # The next printed row stands on the table row t as well, or on a later one.
-            here = [
-                (shared + more, rows + later, [(t, cells), *places])
-                for later, (more, rows, places) in enumerate(behind[t : t + 2])
-            ]
-            best.insert(
-                0, max([*here, *best[:1]], key=lambda choice: (*choice[:2], _taken(choice[2])))
-            )
-    return best[0][2]
-
-
-def _taken(places: list[tuple[int, _Cells]]) -> int:
-    """The count of the cells that take a line."""
-    return len({(row, cell) for row, cells in places for cell in cells if cell is not None})
+    # A table row takes a run of printed rows, or an empty run where its lines are missing. A cell
+    # with several lines counts once in its run, so the counts of the runs add up.
+    # best[p] holds the printed rows from p on, on the table rows below the current one: their
+    # shared characters, the counts of their table rows and of the cells that take a line, and the
+    # end of their first run. Below the last table row a printed row has no place.
+    best: list[tuple[float, int, int, int]] = [(-math.inf, 0, 0, 0)] * len(printed) + [(0, 0, 0, 0)]
+    places: list[list[tuple[int, _Cells]]] = [[]] * len(best)
+    for t in reversed(range(len(table))):
+        here = [_place_lines(lines, table[t]) for lines in printed]
+        # The starts rise, so that best[end] still holds the table rows below this one alone.
+        for start in range(len(printed)):
+            runs = [(*best[start][:3], start)]
+            shared = 0
+            taken: set[int] = set()
+            for end, (more, cells) in enumerate(here[start:], start + 1):
+                shared += more
+                taken.update(cell for cell in cells if cell is not None)
+                behind = best[end]
+                runs.append((shared + behind[0], 1 + behind[1], len(taken) + behind[2], end))
+            # On equal counts the end decides, so the longest run wins.
+            best[start] = max(runs)
+            end = best[start][3]
+            places[start] = [(t, cells) for _, cells in here[start:end]] + places[end]
+    return places[0]
 
 
 def _place_lines(lines: list[str], cells: list[str]) -> tuple[int, _Cells]:

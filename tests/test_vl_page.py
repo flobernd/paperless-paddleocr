@@ -478,24 +478,26 @@ def test_combined_two_equal_table_rows_keep_the_lines_of_each_row():
     ]
 
 
-def test_combined_wrapped_table_row_below_a_row_that_holds_its_text_keeps_its_first_line():
-    layout = _table(("Service", "$10.00"), ("Service charge", "$1.00"))
+def test_combined_two_wrapped_table_rows_with_one_description_keep_the_lines_of_each_row():
+    layout = _table(("Service fee", "$10.00"), ("Service fee", "$1.00"))
     spotting = _spotting(
         ("Service", quad(10, 10, 110, 40)),
         ("$10.00", quad(410, 10, 500, 40)),
-        ("Service", quad(10, 60, 110, 90)),
-        ("$1.00", quad(410, 60, 490, 90)),
-        ("charge", quad(10, 110, 100, 140)),
+        ("fee", quad(10, 60, 50, 90)),
+        ("Service", quad(10, 110, 110, 140)),
+        ("$1.00", quad(410, 110, 490, 140)),
+        ("fee", quad(10, 160, 50, 190)),
     )
 
     built = build_page(layout, spotting, 600, 200, "en")
 
     assert _line_words(built) == [
         ("Service", (10, 10, 110, 40)),
+        ("fee", (10, 60, 50, 90)),
         ("$10.00", (410, 10, 500, 40)),
-        ("Service", (10, 60, 110, 90)),
-        ("charge", (10, 110, 100, 140)),
-        ("$1.00", (410, 60, 490, 90)),
+        ("Service", (10, 110, 110, 140)),
+        ("fee", (10, 160, 50, 190)),
+        ("$1.00", (410, 110, 490, 140)),
     ]
 
 
