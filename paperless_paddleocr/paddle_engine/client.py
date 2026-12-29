@@ -174,6 +174,8 @@ def _read_answer(server: Server, raw: bytes, page: tuple[str | int, ...]) -> dic
             result = answer
             for key in page:
                 result = result[key]
+            if not isinstance(result, dict):
+                raise TypeError("the page of the answer is no JSON object")
             return result
     except (KeyError, IndexError, TypeError, ValueError) as error:
         raise ServerError(

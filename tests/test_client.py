@@ -136,6 +136,12 @@ def test_http_error_status_without_its_body_names_the_server(stub, body_wait):
         (default_layout_result, "vl", "/layout-parsing", b"<html><body>Login</body></html>"),
         (default_layout_result, "vl", "/layout-parsing", b"{}"),
         (default_layout_result, "vl", "/layout-parsing", b'{"errorCode": 0, "result": {}}'),
+        (
+            default_layout_result,
+            "vl",
+            "/layout-parsing",
+            b'{"errorCode": 0, "result": {"layoutParsingResults": [null]}}',
+        ),
         (ocr_result, "ocr", "/v2/models/ocr/infer", b"{}"),
     ],
 )
