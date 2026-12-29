@@ -22,7 +22,7 @@ from paperless_paddleocr.paddle_engine.layout import fit_hocr_baseline, reading_
 _XML_INVALID_RE = re.compile(r"[^\x09\x0a\x0d\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
 
 #: The part of the height of a line box below the baseline: the descent of Noto Sans Regular over
-#: the sum of its ascent and its descent, 293 and 1069 of 1000 units. The renderer of ocrmypdf
+#: the sum of its ascent and its descent, 1069 and 293 of 1000 units. The renderer of ocrmypdf
 #: 17.12.1 raises the text of a line without a baseline by the same share.
 _DESCENT_SHARE = 293 / 1362
 
