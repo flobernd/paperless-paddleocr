@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Final
 
-__version__ = "0.3.1"
+__version__ = "0.4.0"
 
 # The parser, the ocrmypdf plugin and the engine read each option from its one
 # instance here. This module stays free of package imports on purpose:
