@@ -53,6 +53,13 @@ upstream's compose file for NVIDIA GPUs at the tag `v3.8.0`. It keeps the models
 head names its changes to upstream's file. A card of the SM120 architecture (RTX 50 series, RTX PRO Blackwell) needs
 `API_IMAGE_TAG_SUFFIX=paddleocr3.8-nvidia-gpu-sm120` in the `.env` file beside it.
 
+A model server other than the official one behind the API container has to honour the pixel limit of each request
+(`mm_processor_kwargs.max_pixels`), because a page that it scales down gives line boxes that miss their lines, with no
+error. Its context has to hold the image of the page, the prompt and the token limit of the answer together, and the
+section
+[`PAPERLESS_PADDLEOCR_LAYOUT_MAX_NEW_TOKENS` and `PAPERLESS_PADDLEOCR_SPOTTING_MAX_NEW_TOKENS`](#paperless_paddleocr_layout_max_new_tokens-and-paperless_paddleocr_spotting_max_new_tokens)
+gives the numbers of the official model server.
+
 The recommended setting for the markdown is `markdown_ignore_labels: []` at the top level of the pipeline file of the
 API container. The file that the image ships leaves headers and footers out of the markdown, and with this setting they
 stay in the markdown that [`PAPERLESS_PADDLEOCR_CONTENT_FORMAT`](#paperless_paddleocr_content_format) stores. The
