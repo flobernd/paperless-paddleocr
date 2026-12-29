@@ -299,18 +299,29 @@ unchanged.
 | `PAPERLESS_PADDLEOCR_AUTH_HEADER` | none | `Name: value` | unset |
 | `PAPERLESS_PADDLEOCR_CONTENT_FORMAT` | `paddle_content_format` | `markdown`, `text` | `text` |
 | `PAPERLESS_PADDLEOCR_LAYOUT_MAX_NEW_TOKENS` | `paddle_layout_max_new_tokens` | a number of tokens | `4096` |
+| `PAPERLESS_PADDLEOCR_LAYOUT_OPTIONS` | `paddle_layout_options` | a JSON object | empty |
 | `PAPERLESS_PADDLEOCR_MARKDOWN_IGNORE_LABELS` | `paddle_markdown_ignore_labels` | block labels, comma-separated | empty, so the pipeline file of the server decides |
 | `PAPERLESS_PADDLEOCR_MULTI_LANG_STRATEGY` | `paddle_multi_lang_strategy` | `merge`, `winner` | `winner` |
+| `PAPERLESS_PADDLEOCR_OCR_OPTIONS` | `paddle_ocr_options` | a JSON object | empty |
 | `PAPERLESS_PADDLEOCR_SCORE` | none | an integer | `15` |
 | `PAPERLESS_PADDLEOCR_SERVERS` | `paddle_servers` | the server list | required |
 | `PAPERLESS_PADDLEOCR_SPOTTING_MAX_NEW_TOKENS` | `paddle_spotting_max_new_tokens` | a number of tokens | `8192` |
+| `PAPERLESS_PADDLEOCR_SPOTTING_OPTIONS` | `paddle_spotting_options` | a JSON object | empty |
 | `PAPERLESS_PADDLEOCR_TIMEOUT` | `paddle_timeout` | seconds, 1 or more | `600` |
 | `PAPERLESS_PADDLEOCR_VL_MODE` | `paddle_vl_mode` | `combined`, `layout`, `spotting` | `combined` |
 
 A key of `PAPERLESS_OCR_USER_ARGS` with the name of an ocrmypdf option takes precedence over the variable. An unknown
 value of a variable with fixed values, or a value that is no integer, logs a warning, and the plugin takes the default.
 A list of labels that is no string, a server list that the plugin refuses, a timeout below 1 and an unknown value in the
-user args fail each document with an error that names the variable and the option.
+user args fail each document with an error that names the variable and the option. A value of one of the three
+`PAPERLESS_PADDLEOCR_*_OPTIONS` variables that is no JSON object, or that names a field that the plugin refuses, fails
+each document in the same way.
+
+`PAPERLESS_OCR_USER_ARGS` holds the value of each of these three options as one string, with its inner quotes escaped:
+
+```json
+{"paddle_layout_options": "{\"useOcrForImageBlock\": true}"}
+```
 
 ### `PAPERLESS_PADDLEOCR_SERVERS`
 
@@ -392,6 +403,47 @@ The plugin checks neither value. The server refuses a value below 1 with HTTP 42
 
 Default: `4096` for the layout limit, which is the limit that the server applies to a request that names none, and
 `8192` for the spotting limit.
+
+### `PAPERLESS_PADDLEOCR_LAYOUT_OPTIONS`, `PAPERLESS_PADDLEOCR_OCR_OPTIONS` and `PAPERLESS_PADDLEOCR_SPOTTING_OPTIONS`
+
+Further fields for one kind of request, as a JSON object with the field names of the server as keys. With
+`{"useOcrForImageBlock": true}` as the layout value, for example, a PaddleOCR-VL server also reads the text inside
+pictures.
+
+`PAPERLESS_PADDLEOCR_OCR_OPTIONS` acts on an `ocr` server alone, and its fields go into the one request for a page. The
+two others act on a `vl` server alone. The fields of `PAPERLESS_PADDLEOCR_LAYOUT_OPTIONS` go into the layout request of
+the modes `combined` and `layout` of `PAPERLESS_PADDLEOCR_VL_MODE`, and the fields of
+`PAPERLESS_PADDLEOCR_SPOTTING_OPTIONS` into the spotting request of the modes `combined` and `spotting`.
+
+Upstream documents the fields in two tables:
+
+- For a `vl` server, section "4.3 Client-Side Invocation" of the
+  [PaddleOCR-VL usage tutorial](https://github.com/PaddlePaddle/PaddleOCR/blob/v3.8.0/docs/version3.x/pipeline_usage/PaddleOCR-VL.en.md).
+- For an `ocr` server, section "3. Development Integration/Deployment" of the
+  [OCR pipeline tutorial](https://github.com/PaddlePaddle/PaddleX/blob/v3.8.0/docs/pipeline_usage/tutorials/ocr_pipelines/OCR.en.md)
+  of PaddleX.
+
+The plugin refuses these fields, and a value that names one fails each document:
+
+| Reason | Fields of a `vl` server | Fields of an `ocr` server |
+| --- | --- | --- |
+| The plugin sets the field in its requests. | `file`, `fileType`, `prettifyMarkdown`, `promptLabel`, `returnMarkdownImages`, `useDocOrientationClassify`, `useDocUnwarping`, `useLayoutDetection`, `visualize` | `file`, `fileType`, `returnWordBox`, `useDocOrientationClassify`, `useDocUnwarping`, `visualize` |
+| The plugin does not read what the field asks for. | `logId`, `mergeTables`, `outputFormats`, `relevelTitles`, `restructurePages` | `logId` |
+| The field puts markup into the stored text. | `formatBlockContent` | none |
+| The field has a variable of its own. | `markdownIgnoreLabels`, `maxNewTokens` | none |
+
+Set `markdownIgnoreLabels` with
+[`PAPERLESS_PADDLEOCR_MARKDOWN_IGNORE_LABELS`](#paperless_paddleocr_markdown_ignore_labels), and `maxNewTokens` with
+`PAPERLESS_PADDLEOCR_LAYOUT_MAX_NEW_TOKENS` or `PAPERLESS_PADDLEOCR_SPOTTING_MAX_NEW_TOKENS`.
+
+The plugin sends a field name that it does not know for the request, such as a misspelled one or a layout field in the
+spotting value, and logs a warning that names the variable and the field. The server ignores a name that it does not
+know and reports no error, so the warning is the one trace of a misspelled field.
+
+The plugin sends `useTextlineOrientation` as false to an `ocr` server where the OCR value does not name it, whatever the
+pipeline file of the server says. The OCR value `{"useTextlineOrientation": true}` counts over that default.
+
+Default: empty, which adds no field.
 
 ### `PAPERLESS_PADDLEOCR_CONTENT_FORMAT`
 

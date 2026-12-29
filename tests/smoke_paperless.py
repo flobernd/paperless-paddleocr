@@ -157,11 +157,14 @@ def check_parser_contract() -> None:
             "PAPERLESS_PADDLEOCR_AUTH_HEADER": "X-Token: smoke-secret",
             "PAPERLESS_PADDLEOCR_CONTENT_FORMAT": "markdown",
             "PAPERLESS_PADDLEOCR_LAYOUT_MAX_NEW_TOKENS": "6000",
+            "PAPERLESS_PADDLEOCR_LAYOUT_OPTIONS": '{"layoutNms": true}',
             "PAPERLESS_PADDLEOCR_MARKDOWN_IGNORE_LABELS": "header, footer",
             "PAPERLESS_PADDLEOCR_MULTI_LANG_STRATEGY": "merge",
+            "PAPERLESS_PADDLEOCR_OCR_OPTIONS": '{"textDetThresh": 0.2}',
             "PAPERLESS_PADDLEOCR_SCORE": "20",
             "PAPERLESS_PADDLEOCR_SERVERS": servers,
             "PAPERLESS_PADDLEOCR_SPOTTING_MAX_NEW_TOKENS": "12000",
+            "PAPERLESS_PADDLEOCR_SPOTTING_OPTIONS": '{"temperature": 0.5}',
             "PAPERLESS_PADDLEOCR_TIMEOUT": "30",
             "PAPERLESS_PADDLEOCR_VL_MODE": "spotting",
         }
@@ -171,10 +174,13 @@ def check_parser_contract() -> None:
         _expect(args, "plugins", [module])
         _expect(args, "paddle_content_format", "markdown")
         _expect(args, "paddle_layout_max_new_tokens", 6000)
+        _expect(args, "paddle_layout_options", '{"layoutNms": true}')
         _expect(args, "paddle_markdown_ignore_labels", "header, footer")
         _expect(args, "paddle_multi_lang_strategy", "merge")
+        _expect(args, "paddle_ocr_options", '{"textDetThresh": 0.2}')
         _expect(args, "paddle_servers", servers)
         _expect(args, "paddle_spotting_max_new_tokens", 12000)
+        _expect(args, "paddle_spotting_options", '{"temperature": 0.5}')
         _expect(args, "paddle_timeout", 30)
         _expect(args, "paddle_vl_mode", "spotting")
         # The parse method of the parent logs this text of the arguments at

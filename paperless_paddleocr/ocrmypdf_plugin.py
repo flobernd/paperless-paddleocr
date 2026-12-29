@@ -4,10 +4,12 @@ This module is the one loaded by ``ocrmypdf.ocr(plugins=[…])`` when the
 paperless parser in :mod:`paperless_paddleocr.parser` invokes ocrmypdf. Its
 :func:`add_options`, :func:`check_options` and :func:`get_ocr_engine`
 hookimpls register the ``--paddle-content-format`` /
-``--paddle-layout-max-new-tokens`` / ``--paddle-markdown-ignore-labels`` /
-``--paddle-multi-lang-strategy`` / ``--paddle-servers`` /
-``--paddle-spotting-max-new-tokens`` / ``--paddle-timeout`` /
-``--paddle-vl-mode`` options of the ocrmypdf command line and bind the engine,
+``--paddle-layout-max-new-tokens`` / ``--paddle-layout-options`` /
+``--paddle-markdown-ignore-labels`` / ``--paddle-multi-lang-strategy`` /
+``--paddle-ocr-options`` / ``--paddle-servers`` /
+``--paddle-spotting-max-new-tokens`` / ``--paddle-spotting-options`` /
+``--paddle-timeout`` / ``--paddle-vl-mode`` options of the ocrmypdf command line
+and bind the engine,
 :class:`paperless_paddleocr.paddle_engine.PaddleOCREngine`, a client of the
 PaddleOCR servers of the server list. That one class also runs the passes of
 several ``ocr`` servers, and :mod:`paperless_paddleocr.paddle_engine.merge`
@@ -41,13 +43,18 @@ import pikepdf
 from paperless_paddleocr import (
     CONTENT_FORMAT,
     LAYOUT_MAX_NEW_TOKENS,
+    LAYOUT_OPTIONS,
     MARKDOWN_IGNORE_LABELS,
     MULTI_LANG_STRATEGY,
+    OCR_OPTIONS,
     OPTIONS,
+    REQUEST_FIELDS,
     SERVERS,
     SPOTTING_MAX_NEW_TOKENS,
+    SPOTTING_OPTIONS,
     TIMEOUT,
     VL_MODE,
+    RequestFields,
 )
 from paperless_paddleocr.paddle_engine import PaddleOCREngine, servers
 
@@ -131,6 +138,33 @@ def add_options(parser: Any) -> None:
         ),
     )
     paddle.add_argument(
+        "--paddle-layout-options",
+        default=LAYOUT_OPTIONS.default,
+        metavar="JSON",
+        help=(
+            "JSON object of further fields for the layout request to a vl server, "
+            "with the field names of the server as keys (default: empty)."
+        ),
+    )
+    paddle.add_argument(
+        "--paddle-spotting-options",
+        default=SPOTTING_OPTIONS.default,
+        metavar="JSON",
+        help=(
+            "JSON object of further fields for the spotting request to a vl server, "
+            "with the field names of the server as keys (default: empty)."
+        ),
+    )
+    paddle.add_argument(
+        "--paddle-ocr-options",
+        default=OCR_OPTIONS.default,
+        metavar="JSON",
+        help=(
+            "JSON object of further fields for the request to an ocr server, with "
+            "the field names of the server as keys (default: empty)."
+        ),
+    )
+    paddle.add_argument(
         "--paddle-content-format",
         choices=CONTENT_FORMAT.choices,
         default=CONTENT_FORMAT.default,
@@ -196,6 +230,37 @@ def check_options(options: Any) -> None:
         )
 
     servers.parse_servers(SERVERS.of(options))
+
+    for fields in REQUEST_FIELDS:
+        _check_fields(fields, fields.option.of(options))
+
+
+def _check_fields(fields: RequestFields, value: str) -> None:
+    """Refuse a value that is no JSON object or names a refused field, and warn of an unknown name."""
+    if not value:
+        return
+    label = fields.option.label
+    form = "Write its value as one JSON object with the field names of the server as keys."
+    try:
+        parsed = json.loads(value)
+    except ValueError as error:
+        raise ValueError(f"{label} holds no valid JSON ({error}). {form}") from error
+    if not isinstance(parsed, dict):
+        raise ValueError(f"{label} holds JSON that is no object. {form}")
+    for name in parsed:
+        if name in fields.refused:
+            setting = fields.refused[name]
+            remedy = f"Set {setting.label} instead." if setting else "Leave the field out."
+            raise ValueError(f"{label} names the field {name}, which it cannot set. {remedy}")
+        if name not in fields.known:
+            # A warning and no refusal, because a later release of the server can read
+            # the field.
+            log.warning(
+                "%s names the field %s, which the plugin does not know for this request. "
+                "The field is sent, and a server that does not know it reports no error.",
+                label,
+                name,
+            )
 
 
 def _form_xobjects(holder: Any, seen: set[tuple[int, int]]) -> Iterator[Any]:

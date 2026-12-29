@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import types
 from pathlib import Path
@@ -10,6 +11,7 @@ import pytest
 from lxml import html
 from stub_paddleocr import quad, vl_answer
 
+from paperless_paddleocr import ocrmypdf_plugin
 from paperless_paddleocr.paddle_engine import PaddleOCREngine
 from paperless_paddleocr.paddle_engine.client import ServerError
 
@@ -104,6 +106,50 @@ def test_markdown_ignore_labels_reach_the_layout_body_as_a_list(run_engine, stub
 
     [received] = stub.received
     assert received.body["markdownIgnoreLabels"] == ["header", "footer"]
+
+
+def test_fields_of_a_vl_option_reach_the_body_of_their_request_alone(run_engine, stub):
+    run_engine(
+        stub.url("/layout-parsing"),
+        SAVED_SIZE,
+        paddle_vl_mode="combined",
+        paddle_layout_options='{"layoutNms": true}',
+        paddle_spotting_options='{"temperature": 0.5}',
+    )
+
+    layout, spotting = (received.body for received in stub.received)
+    assert layout.get("layoutNms") is True
+    assert "temperature" not in layout
+    assert spotting.get("temperature") == 0.5
+    assert "layoutNms" not in spotting
+
+
+def test_ocr_option_counts_over_the_textline_orientation_of_the_plugin(run_engine, stub):
+    run_engine(
+        stub.url("/v2/models/ocr/infer"),
+        SAVED_SIZE,
+        paddle_ocr_options='{"useTextlineOrientation": true}',
+    )
+
+    [received] = stub.received
+    body = json.loads(received.body["inputs"][0]["data"][0])
+    assert body["useTextlineOrientation"] is True
+
+
+def test_unknown_field_name_is_warned_of_and_sent(run_engine, stub, caplog):
+    servers = stub.url("/layout-parsing")
+    value = '{"layoutNms": true, "useOcrForImageBlok": true}'
+
+    ocrmypdf_plugin.check_options(
+        types.SimpleNamespace(paddle_servers=servers, paddle_layout_options=value)
+    )
+    run_engine(servers, SAVED_SIZE, paddle_vl_mode="layout", paddle_layout_options=value)
+
+    [warning] = caplog.messages
+    assert "PAPERLESS_PADDLEOCR_LAYOUT_OPTIONS" in warning
+    assert "useOcrForImageBlok" in warning
+    [received] = stub.received
+    assert received.body.get("useOcrForImageBlok") is True
 
 
 def test_layout_page_keeps_the_order_of_the_block_list(run_engine, stub):

@@ -20,9 +20,15 @@ class ServerError(RuntimeError):
     """A request to a PaddleOCR server failed. The text names the URL of the server."""
 
 
-def ocr_result(server: Server, image: bytes, timeout: float) -> dict[str, Any]:
-    """The prunedResult of the OCR pipeline for one page image."""
-    body = _body(server, image, {"returnWordBox": True, "useTextlineOrientation": False})
+def ocr_result(
+    server: Server, image: bytes, timeout: float, *, fields: dict[str, Any]
+) -> dict[str, Any]:
+    """The prunedResult of the OCR pipeline for one page image.
+
+    ``fields`` counts over the fields of the plugin, so the operator can turn on
+    ``useTextlineOrientation``.
+    """
+    body = _body(server, image, {"returnWordBox": True, "useTextlineOrientation": False, **fields})
     return _post(server, body, timeout, ("result", "ocrResults", 0, "prunedResult"))
 
 
@@ -33,27 +39,34 @@ def layout_result(
     *,
     max_new_tokens: int,
     ignore_labels: list[str],
+    fields: dict[str, Any],
 ) -> dict[str, Any]:
     """layoutParsingResults[0] of a layout request: its prunedResult and its markdown.
 
     ``ignore_labels`` replaces ``markdown_ignore_labels`` of the pipeline file of
     the server. The empty list stays out of the request, so that the file decides.
+    ``fields`` holds the further fields of the request.
     """
-    fields: dict[str, Any] = {
+    own_fields: dict[str, Any] = {
         "prettifyMarkdown": False,
         "returnMarkdownImages": False,
         "maxNewTokens": max_new_tokens,
     }
     if ignore_labels:
-        fields["markdownIgnoreLabels"] = ignore_labels
-    body = _body(server, image, fields)
+        own_fields["markdownIgnoreLabels"] = ignore_labels
+    body = _body(server, image, own_fields | fields)
     return _post(server, body, timeout, ("result", "layoutParsingResults", 0))
 
 
 def spotting_result(
-    server: Server, image: bytes, timeout: float, *, max_new_tokens: int
+    server: Server,
+    image: bytes,
+    timeout: float,
+    *,
+    max_new_tokens: int,
+    fields: dict[str, Any],
 ) -> dict[str, Any]:
-    """layoutParsingResults[0] of a spotting request."""
+    """layoutParsingResults[0] of a spotting request, which carries ``fields`` as well."""
     body = _body(
         server,
         image,
@@ -63,6 +76,7 @@ def spotting_result(
             "useLayoutDetection": False,
             "promptLabel": "spotting",
             "maxNewTokens": max_new_tokens,
+            **fields,
         },
     )
     return _post(server, body, timeout, ("result", "layoutParsingResults", 0))

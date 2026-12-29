@@ -11,6 +11,7 @@ several ``ocr`` entries are combined by a strategy of ``merge``, and ``hocr`` an
 from __future__ import annotations
 
 import io
+import json
 import logging
 from pathlib import Path
 from typing import Any
@@ -21,12 +22,16 @@ from PIL import Image
 from paperless_paddleocr import (
     CONTENT_FORMAT,
     LAYOUT_MAX_NEW_TOKENS,
+    LAYOUT_OPTIONS,
     MARKDOWN_IGNORE_LABELS,
     MULTI_LANG_STRATEGY,
+    OCR_OPTIONS,
     SERVERS,
     SPOTTING_MAX_NEW_TOKENS,
+    SPOTTING_OPTIONS,
     TIMEOUT,
     VL_MODE,
+    Option,
     __version__,
 )
 from paperless_paddleocr.paddle_engine import client, merge, ocr_page, osd, pdf, vl_page
@@ -36,13 +41,19 @@ from paperless_paddleocr.paddle_engine.servers import Server, parse_servers
 log = logging.getLogger("paperless.paddleocr.engine")
 
 
+def _fields(option: Option[str], options: Any) -> dict[str, Any]:
+    # check_options has refused each value that is no JSON object before the first page.
+    return json.loads(option.of(options) or "{}")
+
+
 def _page_of(
     server: Server, image: bytes, width: int, height: int, lang: str, options: Any
 ) -> BuiltPage:
     """The page of one pass: the requests of the entry, as ``paddle_vl_mode`` selects them for vl."""
     timeout = TIMEOUT.of(options)
     if server.kind == "ocr":
-        return ocr_page.build_page(client.ocr_result(server, image, timeout), width, height, lang)
+        pruned = client.ocr_result(server, image, timeout, fields=_fields(OCR_OPTIONS, options))
+        return ocr_page.build_page(pruned, width, height, lang)
     mode = VL_MODE.of(options)
     layout = spotting = None
     if mode != "spotting":
@@ -50,11 +61,22 @@ def _page_of(
         labels = MARKDOWN_IGNORE_LABELS.of(options).split(",")
         ignore_labels = [label.strip() for label in labels if label.strip()]
         layout = client.layout_result(
-            server, image, timeout, max_new_tokens=tokens, ignore_labels=ignore_labels
+            server,
+            image,
+            timeout,
+            max_new_tokens=tokens,
+            ignore_labels=ignore_labels,
+            fields=_fields(LAYOUT_OPTIONS, options),
         )
     if mode != "layout":
         tokens = SPOTTING_MAX_NEW_TOKENS.of(options)
-        spotting = client.spotting_result(server, image, timeout, max_new_tokens=tokens)
+        spotting = client.spotting_result(
+            server,
+            image,
+            timeout,
+            max_new_tokens=tokens,
+            fields=_fields(SPOTTING_OPTIONS, options),
+        )
     return vl_page.build_page(layout, spotting, width, height, lang)
 
 

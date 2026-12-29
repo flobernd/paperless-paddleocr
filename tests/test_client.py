@@ -16,11 +16,12 @@ from paperless_paddleocr.paddle_engine.servers import Server
 AUTH_HEADER = "PAPERLESS_PADDLEOCR_AUTH_HEADER"
 IMAGE = b"page image"
 
-default_layout_result = partial(layout_result, max_new_tokens=4096, ignore_labels=[])
+default_layout_result = partial(layout_result, max_new_tokens=4096, ignore_labels=[], fields={})
+default_ocr_result = partial(ocr_result, fields={})
 
 
 def test_ocr_request_goes_in_the_triton_envelope(stub):
-    page = ocr_result(Server("ocr", stub.url("/v2/models/ocr/infer")), IMAGE, 5)
+    page = default_ocr_result(Server("ocr", stub.url("/v2/models/ocr/infer")), IMAGE, 5)
 
     [received] = stub.received
     envelope_input = received.body["inputs"][0]
@@ -83,7 +84,7 @@ def test_error_answer_under_http_200_raises_its_message(stub):
     url = stub.url("/v2/models/ocr/infer")
 
     with pytest.raises(ServerError) as failed:
-        ocr_result(Server("ocr", url), IMAGE, 5)
+        default_ocr_result(Server("ocr", url), IMAGE, 5)
 
     assert "boom" in str(failed.value)
     assert url in str(failed.value)
@@ -111,7 +112,7 @@ def test_refused_connection_names_the_server_list_setting():
         url = f"http://127.0.0.1:{bound.getsockname()[1]}/v2/models/ocr/infer"
 
         with pytest.raises(ServerError) as failed:
-            ocr_result(Server("ocr", url), IMAGE, 5)
+            default_ocr_result(Server("ocr", url), IMAGE, 5)
 
     assert url in str(failed.value)
     assert "PAPERLESS_PADDLEOCR_SERVERS" in str(failed.value)
@@ -142,7 +143,7 @@ def test_http_error_status_without_its_body_names_the_server(stub, body_wait):
             "/layout-parsing",
             b'{"errorCode": 0, "result": {"layoutParsingResults": [null]}}',
         ),
-        (ocr_result, "ocr", "/v2/models/ocr/infer", b"{}"),
+        (default_ocr_result, "ocr", "/v2/models/ocr/infer", b"{}"),
     ],
 )
 def test_page_of_a_proxy_names_the_setting(stub, request_page, kind, path, raw):

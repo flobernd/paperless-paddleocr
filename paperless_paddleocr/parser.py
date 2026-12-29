@@ -5,10 +5,10 @@ overrides ``construct_ocrmypdf_parameters`` and ``extract_text``, so each
 paperless-ngx version keeps its own parse flow, image handling, PDF/A
 conversion and ``OCR_MODE`` semantics. The first override adds this package's
 ocrmypdf plugin and passes the ``paddle_content_format``,
-``paddle_layout_max_new_tokens``, ``paddle_markdown_ignore_labels``,
-``paddle_multi_lang_strategy``, ``paddle_servers``,
-``paddle_spotting_max_new_tokens``, ``paddle_timeout`` and ``paddle_vl_mode``
-options.
+``paddle_layout_max_new_tokens``, ``paddle_layout_options``,
+``paddle_markdown_ignore_labels``, ``paddle_multi_lang_strategy``,
+``paddle_ocr_options``, ``paddle_servers``, ``paddle_spotting_max_new_tokens``,
+``paddle_spotting_options``, ``paddle_timeout`` and ``paddle_vl_mode`` options.
 
 In redo mode the parent takes the document text from the archive, because
 ocrmypdf blanks the visible text of a page before the engine reads it. The
