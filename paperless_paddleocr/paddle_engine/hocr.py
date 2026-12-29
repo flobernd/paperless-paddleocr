@@ -46,7 +46,7 @@ class Line:
 
     ``baseline`` is ``(slope, constant)`` in hOCR-relative form: ``slope``
     is the baseline gradient and ``constant`` is its y at the line box's
-    left edge, measured up from the line box bottom. The default
+    left edge, measured down from the line box bottom. The default
     ``(0.0, 0.0)`` is a flat baseline on the box bottom. The box holds the
     descenders of the text, so :func:`render_hocr` writes the baseline
     higher by their share of the height that the box has without the rise
