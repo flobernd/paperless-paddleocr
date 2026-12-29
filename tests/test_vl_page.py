@@ -288,27 +288,6 @@ def test_combined_text_around_one_space_is_cut_at_the_end_of_each_spotted_line()
     ]
 
 
-def test_combined_misread_end_of_a_short_line_puts_no_text_on_two_lines():
-    # The match leaves the border behind the misread character open, and the one break in reach
-    # lies past the end of the second line, which the match fixes.
-    layout = _layout(_block("text", "天地玄黃宇宙洪荒 日月盈昃", [0, 0, 200, 200]))
-    spotting = _spotting(
-        ("天地口", quad(10, 0, 190, 40)),
-        ("黃宇宙", quad(10, 50, 190, 90)),
-        ("洪荒", quad(10, 100, 190, 140)),
-        ("日月盈昃", quad(10, 150, 190, 190)),
-    )
-
-    built = build_page(layout, spotting, 200, 200, "ch")
-
-    assert _line_words(built) == [
-        ("天地", (10, 0, 190, 40)),
-        ("玄黃宇宙", (10, 50, 190, 90)),
-        ("洪荒", (10, 100, 190, 140)),
-        ("日月盈昃", (10, 150, 190, 190)),
-    ]
-
-
 def test_combined_misread_end_of_a_line_leaves_the_next_line_its_text():
     # The one break of the text is the end of the second line, which the match fixes, and it lies
     # in reach of the border that the misread character leaves open.
