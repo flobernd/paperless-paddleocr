@@ -676,17 +676,18 @@ heights, and where the plugin reads no columns down to there, down to the last r
 It needs three rows whose text on the right starts at the gutter, and its width in line heights times the count of those
 rows reaches 16, so a gutter of one line height needs 16 such rows. The plugin cuts the tallest gutter of a page first
 and reads the rows above it, the column on its left, the column on its right and the rows below it, each part in the
-same way. Rows of short cells, as a form or a table holds them, read row by row. A form whose labels and values are both
-long reads by column once its gutter reaches that evidence of 16, and a table whose cells stand too close together to
-tell from two columns of text can read in two halves. A line that the server reads across a gutter stays one line,
-except under the strategy `merge`, which orders the words of a page and reads it by column where the word boxes leave
-the gutter clear. Columns of short entries such as an index can read row by row, and columns with less evidence read
-across. A row that narrows a gutter at its left edge, or several small steps of its right edge, can take a run of
-columns under that evidence, and the run then reads across. Rotated text and wrap-around figures can still produce odd
-ordering. A long line that runs down the page is in the stored text and not in the text layer of the archive PDF,
-because ocrmypdf leaves a line of that shape out, and where paperless-ngx takes the content from the archive PDF, as
-under a page limit (`PAPERLESS_OCR_PAGES`), the line is in neither. Open an issue with a fixture if you hit something
-that should be fixable.
+same way. Rows of short cells, as a form or a table holds them, read row by row. A form or a table less than two line
+heights above or below running text can read by column with that text. A form whose labels and values are both long
+reads by column once its gutter reaches that evidence of 16, and a table whose cells stand too close together to tell
+from two columns of text can read in two halves. A line that the server reads across a gutter stays one line, except
+under the strategy `merge`, which orders the words of a page and reads it by column where the word boxes leave the
+gutter clear. Columns of short entries such as an index can read row by row, and columns with less evidence read across.
+A row that narrows a gutter at its left edge, or several small steps of its right edge, can take a run of columns under
+that evidence, and the run then reads across. Rotated text and wrap-around figures can still produce odd ordering. A
+long line that runs down the page is in the stored text and not in the text layer of the archive PDF, because ocrmypdf
+leaves a line of that shape out, and where paperless-ngx takes the content from the archive PDF, as under a page limit
+(`PAPERLESS_OCR_PAGES`), the line is in neither. Open an issue with a fixture if you hit something that should be
+fixable.
 
 ## Troubleshooting
 
