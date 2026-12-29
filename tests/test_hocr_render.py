@@ -62,6 +62,12 @@ def test_render_drops_xml_invalid_characters_from_words():
     assert "invoice" in hocr
 
 
+def test_render_keeps_the_markup_characters_of_a_word_as_text():
+    hocr = render_hocr(_page(_line(Word("M&S <1>", (10, 10, 90, 40), 90))))
+    [word] = ElementTree.fromstring(hocr).findall('.//{*}span[@class="ocrx_word"]')
+    assert word.text == "M&S <1>"
+
+
 def test_clean_text_keeps_xml_valid_characters():
     # write_document cleans the sidecar, which separates its lines with newlines.
     text = "a\tb\r\nc \u65e5 \ufffd \U00020bb7"
