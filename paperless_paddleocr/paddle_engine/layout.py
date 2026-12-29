@@ -136,10 +136,8 @@ def _reassign(rows: list[_Row]) -> list[_Row]:
     buckets: list[list[_Span]] = [[] for _ in rows]
     for current, row in enumerate(rows):
         for span in row.spans:
-            gaps = [
-                abs(span.baseline_y - (slope * span.x_center + intercept))
-                for slope, intercept in fits
-            ]
+            x, y = span.x_center, span.baseline_y
+            gaps = [abs(y - (slope * x + intercept)) for slope, intercept in fits]
             best = min(gaps)
             stays = gaps[current] == best or best > REASSIGN_TOLERANCE * span.height
             buckets[current if stays else gaps.index(best)].append(span)
