@@ -16,7 +16,12 @@ from paperless_paddleocr.paddle_engine.client import ServerError
 #: The size of the page of the saved answers.
 SAVED_SIZE = (1654, 2339)
 
-_PAGE_FIELDS = {"useDocOrientationClassify": False, "useDocUnwarping": False, "visualize": False}
+_PAGE_FIELDS = {
+    "fileType": 1,
+    "useDocOrientationClassify": False,
+    "useDocUnwarping": False,
+    "visualize": False,
+}
 _REQUEST_FIELDS = {
     "layout": {
         **_PAGE_FIELDS,
@@ -63,6 +68,7 @@ def test_each_mode_sends_the_requests_of_that_mode_alone(run_engine, stub, mode,
     for received, request in zip(stub.received, requests, strict=True):
         fields = _REQUEST_FIELDS[request]
         assert {key: received.body.get(key) for key in fields} == fields
+        assert received.headers.get("content-type") == "application/json"
 
 
 def test_token_limits_reach_the_body_of_their_request(run_engine, stub):
