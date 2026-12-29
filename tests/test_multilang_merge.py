@@ -94,6 +94,17 @@ def test_winner_weighs_each_word_by_its_letters_and_digits(generate):
     assert _hocr_words(out_hocr) == ["ab12."]
 
 
+def test_winner_sums_the_scores_of_the_words_of_a_pass(generate):
+    # The first pass sums 2 * 60 + 2 * 60 = 240 against 3 * 70 = 210. Its highest word score and
+    # its mean are both 120.
+    passes = [
+        pruned_page(("ab", (0, 0, 40, 20), 0.6), ("cd", (60, 0, 100, 20), 0.6)),
+        pruned_page(("abc", (0, 0, 100, 20), 0.7)),
+    ]
+    out_hocr, _, _ = generate("winner", passes)
+    assert _hocr_words(out_hocr) == ["ab", "cd"]
+
+
 def test_merge_keeps_highest_confidence_box_per_location(generate):
     passes = [
         # Same location: the second pass wins on confidence. The second word of the first
