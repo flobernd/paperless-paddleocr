@@ -23,16 +23,6 @@ _FINE_STEP = 0.1
 _TARGET_WIDTH = 1200
 
 
-def _score(img: Image.Image, angle: float) -> float:
-    rotated = img.rotate(angle, resample=Image.Resampling.BILINEAR, fillcolor=255)
-    # Row brightness rather than row ink: the adjacent-row differences only
-    # flip sign, so the squared score is identical and no int64 page copy
-    # is needed.
-    profile = np.asarray(rotated).sum(axis=1, dtype=np.int64)
-    diff = profile[1:] - profile[:-1]
-    return float((diff * diff).sum())
-
-
 def estimate_skew(input_file: Path) -> float:
     """Degrees to rotate counterclockwise so text lines run horizontally."""
     with Image.open(input_file) as raw:
@@ -46,7 +36,13 @@ def estimate_skew(input_file: Path) -> float:
         binary = Image.fromarray(np.where(arr < arr.mean(), np.uint8(0), np.uint8(255)))
 
     def score(angle: float) -> float:
-        return _score(binary, angle)
+        rotated = binary.rotate(angle, resample=Image.Resampling.BILINEAR, fillcolor=255)
+        # Row brightness rather than row ink: the adjacent-row differences only
+        # flip sign, so the squared score is identical and no int64 page copy
+        # is needed.
+        profile = np.asarray(rotated).sum(axis=1, dtype=np.int64)
+        diff = profile[1:] - profile[:-1]
+        return float((diff * diff).sum())
 
     # max returns the first of equal scores, so a tie keeps no rotation in the
     # coarse pass and the coarse winner in the fine pass.
