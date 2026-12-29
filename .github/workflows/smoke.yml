@@ -62,9 +62,12 @@ jobs:
             echo "bin=$(command -v python3)" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Install package (no deps - paperless image already has ocrmypdf)
+      # Section B of the README installs the plugin through setup.sh, and no
+      # other check runs the script.
+      - name: Install the plugin through the bootstrap script
         run: |
-          "${{ steps.py.outputs.bin }}" -m pip install --no-deps --break-system-packages .
+          "${{ steps.py.outputs.bin }}" -m pip wheel --no-deps --wheel-dir paperless-paddleocr .
+          bash setup.sh
 
       # The smoke test constructs the parser, and OcrConfig() reads the
       # application configuration from the database.
