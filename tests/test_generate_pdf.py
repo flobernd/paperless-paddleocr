@@ -33,7 +33,7 @@ def test_generate_pdf_renders_a_textonly_pdf(run_engine, stub):
     with pikepdf.open(out_pdf) as pdf:
         [page] = pdf.pages
         drawn = [
-            (str(operator), [int(operand) for operand in operands])
+            (str(operator), list(operands))
             for operands, operator in pikepdf.parse_content_stream(page, "Do Tr")
         ]
     # Do draws an image, and text in the rendering mode 3 is invisible.
